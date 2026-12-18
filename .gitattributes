@@ -2,3 +2,6 @@
 public/tools/archetypon/*.js linguist-generated
 # Third-party player (lottie-web), minified.
 public/ben-davis/lottie.min.js linguist-vendored
+
+# Bend laws and proofs count as Bend.
+*.bend linguist-language=Bend
