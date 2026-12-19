@@ -89,7 +89,7 @@ const site: Plugin = {
 
 export default defineConfig({
   staged: { "*": "vp check --fix" },
-  fmt: { ignorePatterns: ["src/content/**", "public/**"] },
+  fmt: { tabWidth: 2, ignorePatterns: ["src/content/**", "public/**"] },
   lint: {
     ignorePatterns: ["public/**"],
     plugins: ["typescript", "unicorn", "oxc", "import"],
