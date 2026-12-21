@@ -10,8 +10,8 @@ import { colors } from "./tokens.stylex.ts";
 export const slotStyles = stylex.create({
   height: {
     height: "var(--preview-slot, 0px)",
-    transitionProperty: "height",
-    transitionDuration: { default: "420ms", "@media (prefers-reduced-motion: reduce)": "0s" },
+    transitionProperty: { default: "height", "@media (prefers-reduced-motion: reduce)": "none" },
+    transitionDuration: "420ms",
     transitionTimingFunction: "cubic-bezier(.32,.72,0,1)",
   },
 });
@@ -49,7 +49,7 @@ export const previewStyles = stylex.create({
   /**
    * One picture in the shared frame. The current one stands in it; the others wait 40px off it,
    * slightly smaller and blurred, on the side they leave by or come in from (`data-side`). Moving
-   * between rows slides the pictures with the table's direction; reduced motion only fades.
+   * between rows slides the pictures with the table's direction; reduced motion swaps instantly.
    */
   preview: {
     position: "absolute",
@@ -65,7 +65,10 @@ export const previewStyles = stylex.create({
       "@media (prefers-reduced-motion: reduce)": "none",
     },
     filter: { default: "blur(8px)", ":is([data-current])": "none" },
-    transitionProperty: "opacity, transform, filter",
+    transitionProperty: {
+      default: "opacity, transform, filter",
+      "@media (prefers-reduced-motion: reduce)": "none",
+    },
     transitionDuration: { default: "260ms, 560ms, 320ms", ":is([data-instant])": "0s" },
     // Transform on a spring-like overshoot: the picture lands a touch past the frame and settles.
     transitionTimingFunction: "ease-out, cubic-bezier(.34,1.36,.64,1), ease-out",
@@ -119,7 +122,10 @@ export const previewStyles = stylex.create({
       "@media (prefers-reduced-motion: reduce)": "none",
     },
     filter: { default: "none", ":is([data-enter])": "blur(8px)", ":is([data-leave])": "blur(8px)" },
-    transitionProperty: "opacity, transform, filter",
+    transitionProperty: {
+      default: "opacity, transform, filter",
+      "@media (prefers-reduced-motion: reduce)": "none",
+    },
     transitionDuration: { default: "260ms, 560ms, 320ms", ":is([data-enter])": "0s" },
     transitionTimingFunction: "ease-out, cubic-bezier(.34,1.36,.64,1), ease-out",
   },
