@@ -9,6 +9,10 @@ import { x, type Style } from "../x.ts";
 /** Where the links stand: an inner page's sidebar or beside the homepage table. */
 type Place = "Page" | "Home";
 
+/** Keep the final two profiles together when a phone row wraps. */
+const leadingProfiles = profiles.slice(0, -2);
+const trailingProfiles = profiles.slice(-2);
+
 /** Contact, then profile links. The homepage also keeps its signature here on phones. */
 export const Links = <M>(h: Html.H<M>, place: Place, email: View.Content<M>) => {
   const link = (item: Link, me: boolean) =>
@@ -28,31 +32,29 @@ export const Links = <M>(h: Html.H<M>, place: Place, email: View.Content<M>) => 
       "data-home-links": place === "Home" ? "" : undefined,
     })
     .children(
+      h.p
+        .class(x(ui.label, styles.label))
+        .children(h.span.attr("data-nosnippet", "").children("Contact")),
       h.div
-        .class(x(styles.linkGroup))
-        .children(
-          h.p
-            .class(x(ui.label, styles.label, styles.reflowCell))
-            .children(h.span.attr("data-nosnippet", "").children("Contact")),
-          h.div
-            .class(x(styles.groupLinks, styles.reflowCell))
-            .children(email, ...contacts.map((item) => link(item, false))),
-        ),
+        .class(x(styles.groupLinks))
+        .children(email, ...contacts.map((item) => link(item, false))),
+      h.p
+        .class(x(ui.label, styles.label, styles.sectionStart))
+        .children(h.span.attr("data-nosnippet", "").children("Links")),
       h.div
-        .class(x(styles.linkGroup))
+        .class(x(styles.groupLinks))
         .children(
-          h.p
-            .class(x(ui.label, styles.label, styles.profileLabel, styles.reflowCell))
-            .children(h.span.attr("data-nosnippet", "").children("Links")),
+          ...leadingProfiles.map((item) => link(item, true)),
           h.div
-            .class(x(styles.groupLinks, styles.reflowCell))
-            .children(...profiles.map((item) => link(item, true))),
+            .class(x(styles.groupLinks, styles.profilePair))
+            .children(...trailingProfiles.map((item) => link(item, true))),
         ),
       h.p
         .class(
           x(
             ui.label,
             styles.label,
+            styles.sectionStart,
             styles.sidebarSignature,
             place === "Page" && styles.pageSignature,
           ),
@@ -76,15 +78,10 @@ function placeStyle(place: Place): Style {
 
 const linksStyles = stylex.create({
   links: {
-    display: { default: "flex", [media.mobile]: "grid" },
+    display: "flex",
     flexDirection: "column",
     rowGap: space.linkGap,
     gridColumn: { default: null, [media.mobile]: "1 / -1" },
-    gridTemplateColumns: { default: null, [media.mobile]: "max-content minmax(0, 1fr)" },
-    columnGap: { default: null, [media.mobile]: space.tableGap },
-    alignItems: { default: null, [media.mobile]: "start" },
-    containerType: { default: null, [media.mobile]: "inline-size" },
-    containerName: { default: null, [media.mobile]: "footer-links" },
   },
   /** Phones: one section gap after the page's content; the signature follows. */
   page: {
@@ -102,9 +99,7 @@ const linksStyles = stylex.create({
       [media.mobile]: `calc(${space.mobileGroupGap} - ${space.unit})`,
     },
   },
-  /** One regular list rhythm at every width, with Contact before Links. */
-  linkGroup: { display: "contents" },
-  /** Phones pair each label with wrapping links; desktop keeps the original single column. */
+  /** Phones wrap links below full-width labels; desktop keeps the original single column. */
   groupLinks: {
     display: { default: "contents", [media.mobile]: "flex" },
     flexWrap: "wrap",
@@ -113,23 +108,21 @@ const linksStyles = stylex.create({
     columnGap: space.tableGap,
     rowGap: space.linkGap,
   },
-  /** Enlarged text gets the full row before an unbroken control outgrows its label rail. */
-  reflowCell: {
-    gridColumn: {
-      default: null,
-      "@container footer-links (max-width: 18em)": "1 / -1",
-    },
+  /** The pair can wrap internally when enlarged text outgrows the full row. */
+  profilePair: {
+    width: "max-content",
+    maxWidth: "100%",
   },
   label: { width: "fit-content" },
-  profileLabel: { marginTop: { default: space.sidebarBaselinePitch, [media.mobile]: 0 } },
   /** Desktop keeps its label pitch; phones include the list gap in one section gap. */
-  sidebarSignature: {
+  sectionStart: {
     marginTop: {
       default: space.sidebarBaselinePitch,
       [media.mobile]: `calc(${space.mobileGroupGap} - ${space.linkGap})`,
     },
+  },
+  sidebarSignature: {
     whiteSpace: "nowrap",
-    gridColumn: { default: null, [media.mobile]: "1 / -1" },
   },
   pageSignature: { display: { default: "block", [media.mobile]: "none" } },
   link: {
