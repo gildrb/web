@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
 import { announce } from "../announce.ts";
 import { email } from "../site.ts";
-import { colors, fontFeatures, space } from "../tokens.stylex.ts";
+import { colors, fontFeatures } from "../tokens.stylex.ts";
 import { ui } from "../ui.ts";
 import * as stylex from "@stylexjs/stylex";
 import { x } from "../x.ts";
@@ -70,6 +70,7 @@ export const EmailNoDeps = Html.component({
           ui.quiet,
           ui.respond,
           ui.focusRing,
+          ui.navTarget,
           styles.email,
           model.state === "failed" && styles.failed,
         ),
@@ -101,9 +102,6 @@ const styles = stylex.create({
     content: { default: null, "::before": "attr(data-email)" },
     gridArea: { default: null, "::before": "1 / 1" },
     visibility: { default: null, "::before": "hidden" },
-    lineHeight: space.linkLineHeight,
-    paddingBlock: `calc(${space.linkGap} / 2)`,
-    marginBlock: `calc(${space.linkGap} / -2)`,
     // An address is lowercase: its @ keeps the default form, not the capitals' one.
     fontFeatureSettings: fontFeatures.prose,
   },

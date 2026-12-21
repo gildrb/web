@@ -17,7 +17,7 @@ const trailingProfiles = profiles.slice(-2);
 export const Links = <M>(h: Html.H<M>, place: Place, email: View.Content<M>) => {
   const link = (item: Link, me: boolean) =>
     h.a
-      .class(x(ui.quiet, ui.respond, ui.focusRing, styles.link))
+      .class(x(ui.quiet, ui.respond, ui.focusRing, ui.navTarget, styles.link))
       .attrs({
         href: item.href,
         rel: me ? "me noopener noreferrer" : "noopener noreferrer",
@@ -87,14 +87,18 @@ const linksStyles = stylex.create({
     alignSelf: { default: null, [media.desktop]: "start" },
     marginBottom: { default: null, [media.mobile]: space.mobileGroupGap },
   },
-  /** Phones wrap links below full-width labels; desktop keeps the original single column. */
+  /** Phones wrap; wide touch screens stack with the same nonoverlapping target pitch. */
   groupLinks: {
-    display: { default: "contents", [media.mobile]: "flex" },
+    display: { default: "contents", [media.mobile]: "flex", [media.coarse]: "flex" },
+    flexDirection: { default: "column", [media.mobile]: "row" },
     flexWrap: "wrap",
     alignItems: "baseline",
     minWidth: 0,
     columnGap: space.tableGap,
-    rowGap: space.linkGap,
+    rowGap: {
+      default: space.linkGap,
+      [media.coarse]: `max(0px, calc(${space.touchTarget} - ${space.linkLineHeight}))`,
+    },
   },
   /** The pair can wrap internally when enlarged text outgrows the full row. */
   profilePair: {
@@ -114,9 +118,6 @@ const linksStyles = stylex.create({
     whiteSpace: "nowrap",
   },
   link: {
-    minWidth: space.linkLineHeight,
-    paddingBlock: `calc(${space.linkGap} / 2)`,
-    marginBlock: `calc(${space.linkGap} / -2)`,
     whiteSpace: { default: null, [media.mobile]: "nowrap" },
     flexShrink: { default: null, [media.mobile]: 0 },
   },

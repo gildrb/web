@@ -43,6 +43,7 @@ export const media = stylex.defineConsts({
   mobile: "@media (max-width: 767px)",
   desktop: "@media (min-width: 768px)",
   hover: "@media (hover: hover)",
+  coarse: "@media (pointer: coarse)",
   motion: "@media screen and (prefers-reduced-motion: no-preference)",
 });
 

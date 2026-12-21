@@ -136,6 +136,24 @@ export const ui = stylex.create({
       transform: "translate(-50%, -50%)",
     },
   },
+  /**
+   * Navigation links and Email share real hit boxes. Coarse pointers use the touch target;
+   * opposite margins keep the text on its rail, with half the horizontal gap on each side.
+   * Their list supplies enough row gap for these boxes to meet without overlapping.
+   */
+  navTarget: {
+    minWidth: { default: space.linkLineHeight, [media.coarse]: space.touchTarget },
+    paddingBlock: {
+      default: `calc(${space.linkGap} / 2)`,
+      [media.coarse]: `max(0px, calc((${space.touchTarget} - ${space.linkLineHeight}) / 2))`,
+    },
+    marginBlock: {
+      default: `calc(${space.linkGap} / -2)`,
+      [media.coarse]: `min(0px, calc((${space.linkLineHeight} - ${space.touchTarget}) / 2))`,
+    },
+    paddingInline: { default: null, [media.coarse]: space.unit },
+    marginInline: { default: null, [media.coarse]: `calc(-1 * ${space.unit})` },
+  },
   reset: {
     appearance: "none",
     padding: 0,
