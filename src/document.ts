@@ -1,6 +1,5 @@
 import { fontGate } from "./entry.ts";
 import { morphCss, morphScript, staticMorphCss } from "./morph.ts";
-import { pageScrollbar } from "./scrollbar.ts";
 import { previewScript, themeCss } from "./theme.ts";
 import { colors, pageColor } from "./tokens.stylex.ts";
 import { versioned } from "./versioned.ts";
@@ -28,47 +27,16 @@ export const globalCss = [
   // Headings take their weight from their styles, never the browser's bold: Allo stops at 600,
   // so a heading left bold, even a hidden one, would be drawn in a faked weight.
   "@layer reset{*{margin:0;padding:0;box-sizing:border-box}h1,h2,h3,h4,h5,h6{font-weight:inherit}}",
-  // The browser's own scrollbar never shows, in any frame: the page keeps one width everywhere
-  // and never shifts when it becomes scrollable. The site's own scrollbar takes its place
-  // (`scrollbar.ts`), and without JavaScript the page still scrolls by wheel, touch and keys.
-  "html{scrollbar-width:none}html::-webkit-scrollbar{display:none}",
   `::selection{color:${colors.bg};background:${colors.primary}}`,
   // A touch shows nothing: no grey tap flash, and no press state takes its place.
   "a,button{-webkit-tap-highlight-color:transparent}",
   // In-page links glide unless motion is reduced. Between pages, only a project's title moves
   // (`morph.ts`).
   "@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}",
-  // The site's own scrollbar (`scrollbar.ts`): a thumb at rest only while the page scrolls, on
-  // hover, in focus or dragged, fading out 0.6s after it stops; resting on it or dragging it
-  // widens it a little over 0.14s. States follow superlogical.com's; the resting width is 6.6px.
-  "[data-pagebar]{position:fixed;inset-block:2px;inset-inline-end:4px;width:10px;z-index:200;opacity:0;pointer-events:none;touch-action:none;user-select:none;outline:none}",
-  "[data-pagebar][data-scrollable]{opacity:1;pointer-events:auto}",
-  "[data-pagebar][data-dragging]{cursor:ns-resize}",
-  [
-    "[data-pagebar] .thumb{position:absolute;inset-block-start:0;inset-inline:auto 2px;width:6.6px;height:var(--pagebar-thumb,0px);min-height:32px;border-radius:999px;",
-    "background:color-mix(in oklab,currentColor,transparent 45%);box-shadow:0 0 0 1px rgb(0 0 0 / 0.06);",
-    "opacity:0;will-change:width,height,margin-block-start,transform;",
-    "transition-property:width,height,margin-block-start,background-color,opacity;",
-    "transition-duration:.14s,.14s,.14s,.14s,.6s;transition-timing-function:cubic-bezier(.2,.8,.2,1)}",
-  ].join(""),
-  "[data-pagebar][data-shown] .thumb{opacity:1;transition-duration:.14s,.14s,.14s,.14s,90ms}",
-  "[data-pagebar]:hover .thumb,[data-pagebar]:focus-visible .thumb,[data-pagebar][data-dragging] .thumb{opacity:1;width:9px;height:calc(var(--pagebar-thumb,0px) + 2px);margin-block-start:-1px;transition-duration:.14s,.14s,.14s,.14s,90ms}",
-  "[data-pagebar]:focus-visible .thumb{background:color-mix(in oklab,currentColor,transparent 30%)}",
-  "@media (min-width:40rem){[data-pagebar]{inset-block:7px;width:16px}[data-pagebar] .thumb{inset-inline:auto 0}}",
-  "@media (pointer:coarse){[data-pagebar] .thumb{min-height:48px;transition-property:width,background-color,opacity;transition-duration:.3s,.14s,.6s;transition-timing-function:cubic-bezier(.22,1,.36,1),cubic-bezier(.2,.8,.2,1),cubic-bezier(.2,.8,.2,1)}[data-pagebar][data-shown] .thumb{transition-duration:.3s,.14s,90ms}}",
-  "@media (prefers-reduced-motion:reduce){[data-pagebar] .thumb{transition-duration:.01ms!important}}",
-  // Where supported, the page's own scroll moves the thumb (`scrollbar.ts`), in step with it.
-  "@keyframes pagebar-travel{from{transform:translateY(0)}to{transform:translateY(var(--pagebar-travel,0px))}}",
-  "@supports (animation-timeline:scroll()){[data-pagebar] .thumb{animation:pagebar-travel linear both;animation-timeline:scroll(root block)}}",
   morphCss,
   // Without JavaScript, CSS names what travels between pages instead (`staticMorphCss`).
   `@media (scripting:none){${staticMorphCss}}`,
 ].join("\n");
-
-// Defined in the head and run at the body's end so the scrollbar does not wait for hydration.
-// The title transition listens from the head, before the page's first frame.
-export const headScript = `window.__pageScrollbar=${pageScrollbar.toString()};${morphScript}`;
-const bodyScript = "__pageScrollbar()";
 
 /**
  * Chrome prerenders a page of this site once a pointer rests on its link (about 200ms) or presses
@@ -159,7 +127,8 @@ export function EffectDocument(options: {
     }
     <style>${globalCss}
 ${assets.css}</style>
-    <script data-cfasync="false">${headScript}</script>
+    <!-- The title transition listens from the head, before the page's first frame. -->
+    <script data-cfasync="false">${morphScript}</script>
     <!-- After the stylesheet, so the @font-face rules exist when the gate asks for them. -->
     <script data-cfasync="false">${fontGate}</script>
     <script type="speculationrules">${speculationRules}</script>
@@ -171,9 +140,8 @@ ${assets.css}</style>
     <div class="${x(ui.srOnly)}" id="status" role="status" aria-live="polite" aria-atomic="true"></div>
     <div id="app" data-page="${page}">${rendered.html}</div>
     <script type="application/json" id="state">${rendered.state}</script>
-    <!-- Align the layout before the first paint (see the render-blocking \`expect\` in <head>),
-        and start the scrollbar, so scrolling on arrival finds it. -->
-    <script data-cfasync="false">${bodyScript}</script>
+    <!-- The whole page is parsed before the first paint (see the render-blocking \`expect\`
+        in <head>). -->
     <div id="aligned" hidden></div>
   </body>
 </html>
