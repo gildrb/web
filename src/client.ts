@@ -24,42 +24,6 @@ void settled.then(autoplayVideos);
 enableKeys();
 enablePreview();
 
-// Restore the scroll position on back/forward navigation, which the sticky layout confuses.
-const scrollKey = `gildrb:scroll:${location.pathname}${location.search}`;
-history.scrollRestoration = "manual";
-function saveScroll() {
-  try {
-    sessionStorage.setItem(scrollKey, JSON.stringify({ left: scrollX, top: scrollY }));
-  } catch {
-    // Storage may be unavailable; the browser's default then applies.
-  }
-}
-addEventListener("pagehide", saveScroll);
-document.addEventListener(
-  "visibilitychange",
-  () => document.visibilityState === "hidden" && saveScroll(),
-);
-addEventListener("pageshow", (event) => {
-  const backForward = performance
-    .getEntriesByType("navigation")
-    .some((entry) => entry instanceof PerformanceNavigationTiming && entry.type === "back_forward");
-  if (!event.persisted && !backForward) return;
-  let position: { left: number; top: number } | null = null;
-  try {
-    position = JSON.parse(sessionStorage.getItem(scrollKey) ?? "null");
-  } catch {
-    return;
-  }
-  if (!position) return;
-  const { left, top } = position;
-  const restore = () => scrollTo({ left, top, behavior: "instant" });
-  restore();
-  requestAnimationFrame(() => {
-    restore();
-    requestAnimationFrame(restore);
-  });
-});
-
 for (const link of document.querySelectorAll('a[href="#top"]')) {
   link.addEventListener("click", (event) => {
     event.preventDefault();

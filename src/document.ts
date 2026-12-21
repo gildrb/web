@@ -1,4 +1,3 @@
-import { fontGate } from "./entry.ts";
 import { morphCss, morphScript, staticMorphCss } from "./morph.ts";
 import { previewScript, themeCss } from "./theme.ts";
 import { colors, pageColor } from "./tokens.stylex.ts";
@@ -19,10 +18,11 @@ const monoUrl = versioned("/fonts/paper-mono.woff2");
 /** The few rules StyleX cannot attach to an element, layered beneath StyleX's own layers. */
 export const globalCss = [
   "@layer reset;",
-  `@font-face{font-family:"Allo";font-weight:380 600;font-display:swap;src:url("${alloUrl}") format("woff2");unicode-range:${alloRanges}}`,
+  // Preload gives Allo the first paint; optional keeps the fallback stable if it arrives late.
+  `@font-face{font-family:"Allo";font-weight:380 600;font-display:optional;src:url("${alloUrl}") format("woff2");unicode-range:${alloRanges}}`,
   `@font-face{font-family:"Paper Mono";font-weight:400;font-display:optional;src:url("${monoUrl}") format("woff2");unicode-range:${monoRanges}}`,
-  // Arial (or metric-identical Liberation Sans) scaled to Allo's metrics, so text laid out
-  // before the web font arrives does not move when it does.
+  // Arial (or metric-identical Liberation Sans) scaled to Allo's metrics, so the stable
+  // fallback keeps the same vertical rhythm when the web font misses the first paint.
   '@font-face{font-family:"Allo Fallback";src:local("Arial"),local("Liberation Sans");size-adjust:105.32%;ascent-override:91.98%;descent-override:22.9%;line-gap-override:0%}',
   // Headings take their weight from their styles, never the browser's bold: Allo stops at 600,
   // so a heading left bold, even a hidden one, would be drawn in a faked weight.
@@ -135,8 +135,6 @@ export function EffectDocument(options: {
 ${assets.css}</style>
     <!-- The title transition listens from the head, before the page's first frame. -->
     <script data-cfasync="false">${morphScript}</script>
-    <!-- After the stylesheet, so the @font-face rules exist when the gate asks for them. -->
-    <script data-cfasync="false">${fontGate}</script>
     <script type="speculationrules">${speculationRules}</script>
     <!-- High priority: the page reacts to the pointer (the enlargement) as soon as it shows.
         A module script never blocks the first paint. -->

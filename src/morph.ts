@@ -2,11 +2,11 @@ import { previewFrame, previewGrid } from "./preview-frame.ts";
 import { colors, space } from "./tokens.stylex.ts";
 
 /**
- * A project's title and picture travel between the homepage table and its page, as opencode.ai's
- * cards do: a cross-document view transition. Opening a row, its title grows into the page's
- * title and its preview into the page's lead picture while the page fades in over the table;
- * going home, both shrink back to the row. Every other navigation, and every one under reduced
- * motion, skips the transition and stays instant.
+ * A project's title travels from a visible row to its page, as opencode.ai's cards do: a
+ * cross-document view transition. A homepage row's preview also grows into the page's lead
+ * picture while the page fades in over the table; going home, both shrink back to the row.
+ * Related rows carry only their own title. Every other navigation, and every one under reduced
+ * motion or unsettled geometry, skips the transition and stays instant.
  *
  * The page being left names what travels (`pageswap`) and leaves a note in session storage; the
  * next page reads it and names its own ends before its first frame (`pagereveal`). Titles carry
@@ -137,6 +137,85 @@ function morphTransitions(
   ];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const desktop = matchMedia("(min-width: 768px)");
+  // One owner restores history before any incoming snapshot is measured. Without a usable
+  // saved position, native restoration remains enabled and history morphs are skipped.
+  const scrollKey = `gildrb:scroll:${location.pathname}${location.search}`;
+  const pageHistory = history;
+  const restoration = (mode: ScrollRestoration) => {
+    try {
+      if (!("scrollRestoration" in pageHistory)) return false;
+      pageHistory.scrollRestoration = mode;
+      return pageHistory.scrollRestoration === mode;
+    } catch {
+      return false;
+    }
+  };
+  let historyVisit =
+    window.navigation?.activation?.navigationType === "traverse" ||
+    performance
+      .getEntriesByType("navigation")
+      .some((entry) => "type" in entry && entry.type === "back_forward");
+  let scrollPosition: { left: number; top: number } | null = null;
+  if (historyVisit) {
+    try {
+      const saved: unknown = JSON.parse(sessionStorage.getItem(scrollKey) ?? "null");
+      if (
+        typeof saved === "object" &&
+        saved !== null &&
+        "left" in saved &&
+        "top" in saved &&
+        typeof saved.left === "number" &&
+        typeof saved.top === "number" &&
+        Number.isFinite(saved.left) &&
+        Number.isFinite(saved.top)
+      ) {
+        scrollPosition = { left: saved.left, top: saved.top };
+      }
+    } catch {
+      // Blocked or corrupt storage cannot disable native history restoration.
+    }
+  }
+  restoration(scrollPosition ? "manual" : "auto");
+  const saveScroll = () => {
+    const position = { left: root.scrollLeft, top: root.scrollTop };
+    try {
+      sessionStorage.setItem(scrollKey, JSON.stringify(position));
+      scrollPosition = position;
+      restoration("manual");
+    } catch {
+      scrollPosition = null;
+      restoration("auto");
+    }
+  };
+  const restoreScroll = () => {
+    if (!historyVisit) return true;
+    if (!scrollPosition || !restoration("manual")) {
+      restoration("auto");
+      return false;
+    }
+    root.scrollTo({ ...scrollPosition, behavior: "instant" });
+    return true;
+  };
+  addEventListener("pagehide", () => {
+    saveScroll();
+    historyVisit = true;
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") saveScroll();
+  });
+  addEventListener("pageshow", (event) => {
+    // Older browsers have no pagereveal or morph endpoint to coordinate with.
+    if ("onpagereveal" in window) return;
+    if (event.persisted) historyVisit = true;
+    restoreScroll();
+  });
+  const geometryReady = (title: HTMLElement | null) => {
+    // Layout discovers a cached Allo face that was still unused when the head ran. Check
+    // only this title's Allo text, not unrelated mono/demo faces or the unused fallback.
+    // Optional fonts never swap after fallback has painted.
+    void root.getBoundingClientRect();
+    return document.fonts?.check('380 16px "Allo"', title?.textContent ?? undefined);
+  };
   // At least half of it shows in the document's viewport.
   const onScreen = (element: Element) => {
     const own = element.getBoundingClientRect();
@@ -215,26 +294,33 @@ function morphTransitions(
       return;
     }
     const to = path(destination);
-    // Back/Forward has no click; the destination still identifies its homepage row.
+    const target = new URL(destination, location.href);
+    // Back/Forward has no click; only a visible, row-bearing link can supply its title.
+    const matchesDestination = (candidate: HTMLAnchorElement) => {
+      const url = new URL(candidate.href, location.href);
+      return url.origin === target.origin && url.search === target.search && path(url.href) === to;
+    };
     const link =
-      clickedLink && path(clickedLink.href) === to
+      clickedLink && matchesDestination(clickedLink)
         ? clickedLink
-        : ([...document.querySelectorAll<HTMLAnchorElement>("[data-portfolio] a[href]")].find(
-            (candidate) => path(candidate.href) === to,
-          ) ?? null);
+        : ([
+            ...document.querySelectorAll<HTMLAnchorElement>('a[href]:has([data-morph="row"])'),
+          ].find((candidate) => {
+            const title = candidate.querySelector('[data-morph="row"]');
+            return matchesDestination(candidate) && title !== null && onScreen(title);
+          }) ?? null);
     const row = link?.querySelector<HTMLElement>('[data-morph="row"]');
     let from: HTMLElement | null;
     let image: HTMLElement | null;
     let project: string | null = null;
     let listTop: number | null = null;
-    if (link && row && path(link.href) === to) {
-      // Only the homepage table's titles travel. The next projects at a page's foot are a
-      // screen or more from where the next page's title stands: the page fades over instead.
+    if (link && row) {
+      // Related projects carry their visible title, never the current article's lead image.
       const home = link.closest("[data-portfolio]") !== null;
       if (home) {
         listTop = root.scrollTop;
       }
-      from = home && onScreen(row) ? row : null;
+      from = onScreen(row) ? row : null;
       image = home
         ? shown(
             ":is([data-previews], [data-slot-frame])[data-shown] [data-morph-image][data-current]",
@@ -248,6 +334,10 @@ function morphTransitions(
       image = from ? lead() : null;
       project = path(location.href);
     } else {
+      transition.skipTransition();
+      return;
+    }
+    if (!geometryReady(from)) {
       transition.skipTransition();
       return;
     }
@@ -361,6 +451,7 @@ function morphTransitions(
   // Arriving, before the first frame: name this page's ends of the trip.
   addEventListener("pagereveal", (event) => {
     stop();
+    const scrollReady = restoreScroll();
     let note: unknown = null;
     try {
       note = JSON.parse(sessionStorage.getItem(config.key) ?? "null");
@@ -370,7 +461,7 @@ function morphTransitions(
     }
     const transition = event.viewTransition;
     if (!transition) return;
-    if (reduced.matches) {
+    if (reduced.matches || !scrollReady) {
       transition.skipTransition();
       return;
     }
@@ -411,29 +502,37 @@ function morphTransitions(
         transition.skipTransition();
         return;
       }
-      // Restore the document so the row is where the reader last saw it. Pages reached from
-      // a page's foot bring their row into the middle of the viewport.
-      let saved: string | null = null;
-      try {
-        saved = sessionStorage.getItem(`${config.key}:list`);
-      } catch {
-        // Keep the browser's restored position when storage is unavailable.
-      }
-      const top = saved === null ? NaN : Number(saved);
-      if (Number.isFinite(top)) root.scrollTo({ top, behavior: "instant" });
-      if (!onScreen(own)) {
-        const box = own.getBoundingClientRect();
-        root.scrollTo({
-          top: root.scrollTop + box.top - (innerHeight - box.height) / 2,
-          behavior: "instant",
-        });
+      // A regular home link returns to the list. Back/Forward keeps the exact history
+      // position restored above, even when that leaves this particular row offscreen.
+      if (!historyVisit) {
+        let saved: string | null = null;
+        try {
+          saved = sessionStorage.getItem(`${config.key}:list`);
+        } catch {
+          // Keep the browser's position when storage is unavailable.
+        }
+        const top = saved === null ? NaN : Number(saved);
+        if (Number.isFinite(top)) root.scrollTo({ top, behavior: "instant" });
+        if (!onScreen(own)) {
+          const box = own.getBoundingClientRect();
+          root.scrollTo({
+            top: root.scrollTop + box.top - (innerHeight - box.height) / 2,
+            behavior: "instant",
+          });
+        }
       }
       title = onScreen(own) ? own : null;
-      if (note.image === true && title) landed = placeholder(project);
-      image = landed;
     } else {
       transition.skipTransition();
       return;
+    }
+    if (!geometryReady(title)) {
+      transition.skipTransition();
+      return;
+    }
+    if (typeof note.project === "string" && note.image === true && title) {
+      landed = placeholder(note.project);
+      image = landed;
     }
 
     const from = note.from;

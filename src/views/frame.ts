@@ -23,14 +23,12 @@ const phoneInsetLeft = `max(${phoneGutterLeft}, ${phoneMargin})`;
 const phoneInsetRight = `max(${phoneGutter}, env(safe-area-inset-right), ${phoneMargin})`;
 
 export const layoutStyles = stylex.create({
-  // The background lives on <html> too, so the held first frame is already the theme color.
+  // The background lives on <html> too, so the first frame is already the theme color.
   html: {
     backgroundColor: colors.bg,
     colorScheme: colors.scheme,
   },
   body: {
-    // Held hidden by the font gate until Allo is ready; see `fontGate`.
-    visibility: "var(--first-paint, visible)",
     // No background: the canvas's comes from <html>, and the grid (`grid.ts`) lies under the
     // body's paint, so any fill here would cover it.
     color: colors.primary,
@@ -89,14 +87,17 @@ export const layoutStyles = stylex.create({
   homeLayout: {
     // Desktop: name and introduction, links beside the table, then the preview room.
     // Phones: these same elements follow their document order.
+    // A mobile flex column lets the sticky name travel through the page, not just its grid row.
+    display: { default: "grid", [media.mobile]: "flex" },
+    flexDirection: { default: null, [media.mobile]: "column" },
     gridTemplateRows: {
       default: null,
       [media.desktop]: "auto auto 1fr",
     },
     rowGap: 0,
     paddingBlock: { default: null, [media.desktop]: space.pageInset },
-    minHeight: "100dvh",
-    alignContent: { default: null, [media.mobile]: "start" },
+    // The body supplies the viewport minimum; no flex free space may open above the signature.
+    minHeight: { default: "100dvh", [media.mobile]: "auto" },
     paddingBottom: {
       default: space.pageInset,
       [media.mobile]: `calc(${space.sectionGap} + env(safe-area-inset-bottom))`,
@@ -180,7 +181,6 @@ export const layoutStyles = stylex.create({
     gridRow: 1,
     alignSelf: "start",
     order: 0,
-    position: "relative",
   },
 
   /** Inner pages: the name block, one line on desktop; phones put the page after a bar. */

@@ -24,19 +24,43 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function pageAt(path: string, html: string, wide = false) {
+function pageAt(
+  path: string,
+  html: string,
+  wide = false,
+  options: {
+    navigationType?: "navigate" | "back_forward";
+    reveal?: boolean;
+    history?: { scrollRestoration?: ScrollRestoration };
+  } = {},
+) {
+  const url = new URL(path, "https://example.test");
   const page = document.implementation.createHTMLDocument();
   page.body.innerHTML = html;
+  // Detached happy-dom documents resolve anchor.href against their owner's window, not
+  // their base URI. Give each fixture the absolute links its real document would expose.
+  for (const link of page.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+    const href = link.getAttribute("href");
+    if (href !== null) link.href = new URL(href, url).href;
+  }
   Object.defineProperties(page.documentElement, {
     clientWidth: { value: wide ? 1024 : 390 },
     clientHeight: { value: 844 },
   });
   const events = new EventTarget();
   const reduced = Object.assign(new EventTarget(), { matches: false });
+  const fonts = { status: "loaded", check: vi.fn(() => true) };
+  Object.defineProperty(page, "fonts", { value: fonts });
+  const history = options.history ?? { scrollRestoration: "auto" };
+  const scroll = vi.spyOn(page.documentElement, "scrollTo");
   runInNewContext(morphScript, {
     document: page,
-    location: new URL(path, "https://example.test"),
+    location: url,
     sessionStorage,
+    history,
+    performance: {
+      getEntriesByType: () => [{ type: options.navigationType ?? "navigate" }],
+    },
     matchMedia: (query: string) =>
       query.includes("prefers-reduced-motion") ? reduced : { matches: wide },
     addEventListener: events.addEventListener.bind(events),
@@ -49,11 +73,18 @@ function pageAt(path: string, html: string, wide = false) {
     CustomEvent,
     URL,
     Date,
-    window: { setTimeout, clearTimeout },
+    window: {
+      setTimeout,
+      clearTimeout,
+      ...(options.reveal === false ? {} : { onpagereveal: null }),
+    },
   });
   return {
     page,
     reduced,
+    fonts,
+    history,
+    scroll,
     dispatch: (type: string, properties: object = {}) =>
       events.dispatchEvent(Object.assign(new Event(type), properties)),
   };
@@ -121,6 +152,322 @@ test("the preview belonging to the normalized destination travels", () => {
     activation: { entry: { url: "https://example.test/demo" } },
   });
   expect(element(page, "[data-morph-image]").style.viewTransitionName).toBe("page-image");
+});
+
+test("a visible clicked suggestion carries only its title to the next page", () => {
+  const source = pageAt(
+    "/previous",
+    `${project}<figure data-lead><img src="/previous.webp"></figure><aside><a href="/demo/"><span data-morph="row">Demo</span></a></aside>`,
+  );
+  sessionStorage.setItem(`${key}:list`, "125");
+  element(source.page, "aside a").dispatchEvent(
+    new MouseEvent("click", { bubbles: true, button: 0 }),
+  );
+  const outgoing = transition();
+  source.dispatch("pageswap", {
+    viewTransition: outgoing,
+    activation: { entry: { url: "https://example.test/demo" } },
+  });
+  expect(element(source.page, "[data-morph=row]").style.viewTransitionName).toBe("page-title");
+  expect(element(source.page, "figure img").style.viewTransitionName).toBe("");
+  expect(element(source.page, "[data-morph=page]").style.viewTransitionName).toBe("");
+  expect(sessionStorage.getItem(`${key}:list`)).toBe("125");
+  expect(outgoing.skipTransition).not.toHaveBeenCalled();
+
+  const destination = pageAt(
+    "/demo",
+    `${project}<figure data-lead><img src="/demo.webp"></figure>`,
+  );
+  const incoming = transition();
+  destination.dispatch("pagereveal", { viewTransition: incoming });
+  expect(element(destination.page, "[data-morph=page]").style.viewTransitionName).toBe(
+    "page-title",
+  );
+  expect(element(destination.page, "figure img").style.viewTransitionName).toBe("");
+  expect(incoming.skipTransition).not.toHaveBeenCalled();
+});
+
+for (const [top, travels] of [
+  [-32, false],
+  [-17, false],
+  [-16, true],
+  [828, true],
+  [829, false],
+  [844, false],
+] satisfies [number, boolean][]) {
+  test(`a clicked suggestion at y=${top} obeys the half-visible threshold`, () => {
+    const source = pageAt("/previous", '<a href="/demo"><span data-morph="row">Demo</span></a>');
+    const row = element(source.page, "[data-morph=row]");
+    row.getBoundingClientRect = () => new DOMRect(12, top, 200, 32);
+    row.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+    source.dispatch("pageswap", {
+      viewTransition: transition(),
+      activation: { entry: { url: "https://example.test/demo" } },
+    });
+    expect(row.style.viewTransitionName).toBe(travels ? "page-title" : "");
+
+    const destination = pageAt("/demo", project);
+    destination.dispatch("pagereveal", { viewTransition: transition() });
+    expect(element(destination.page, "[data-morph=page]").style.viewTransitionName).toBe(
+      travels ? "page-title" : "",
+    );
+  });
+}
+
+test("history selects a visible matching row, not an inline link or an offscreen duplicate", () => {
+  const { page, dispatch } = pageAt(
+    "/previous",
+    '<a href="/demo">Inline mention</a><a href="/demo"><span id="offscreen" data-morph="row">Demo</span></a><aside><a href="/demo/"><span id="visible" data-morph="row">Demo</span></a></aside>',
+  );
+  element(page, "#offscreen").getBoundingClientRect = () => new DOMRect(12, 900, 200, 32);
+  dispatch("pageswap", {
+    viewTransition: transition(),
+    activation: { entry: { url: "https://example.test/demo" } },
+  });
+  expect(element(page, "#visible").style.viewTransitionName).toBe("page-title");
+  expect(element(page, "#offscreen").style.viewTransitionName).toBe("");
+  expect(element(page, "a").style.viewTransitionName).toBe("");
+});
+
+test("a mismatched click cannot lend its title to another URL", () => {
+  const { page, dispatch } = pageAt(
+    "/previous",
+    '<a href="https://elsewhere.test/demo"><span data-morph="row">Elsewhere</span></a><a href="/demo?other"><span data-morph="row">Other variant</span></a>',
+  );
+  element(page, "a").dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+  const trip = transition();
+  dispatch("pageswap", {
+    viewTransition: trip,
+    activation: { entry: { url: "https://example.test/demo" } },
+  });
+  expect(trip.skipTransition).toHaveBeenCalledOnce();
+  for (const row of page.querySelectorAll<HTMLElement>("[data-morph=row]")) {
+    expect(row.style.viewTransitionName).toBe("");
+  }
+});
+
+test("a stale font session flag cannot animate unsettled geometry or hide the page", async () => {
+  sessionStorage.setItem("gildrb:font", "1");
+  const source = pageAt("/", homepage);
+  source.fonts.status = "loading";
+  source.fonts.check.mockReturnValue(false);
+  const outgoing = transition();
+  source.dispatch("pageswap", {
+    viewTransition: outgoing,
+    activation: { entry: { url: "https://example.test/demo" } },
+  });
+  expect(outgoing.skipTransition).toHaveBeenCalledOnce();
+  expect(element(source.page, "[data-morph=row]").style.viewTransitionName).toBe("");
+  expect(sessionStorage.getItem(key)).toBeNull();
+
+  const destination = pageAt("/demo", project);
+  destination.fonts.status = "loading";
+  destination.fonts.check.mockReturnValue(false);
+  note("/demo");
+  const incoming = transition();
+  destination.dispatch("pagereveal", { viewTransition: incoming });
+  expect(incoming.skipTransition).toHaveBeenCalledOnce();
+  expect(element(destination.page, "[data-morph=page]").style.viewTransitionName).toBe("");
+  expect(destination.page.documentElement.style.getPropertyValue("--first-paint")).toBe("");
+  expect(destination.page.body.style.visibility).toBe("");
+  await settling(destination.page);
+  destination.fonts.status = "loaded";
+  destination.fonts.check.mockReturnValue(true);
+  expect(destination.page.documentElement.dataset.morph).toBeUndefined();
+});
+
+test("layout can discover a ready cached font before title eligibility is decided", () => {
+  const { page, fonts, dispatch } = pageAt("/demo", project);
+  fonts.status = "loading";
+  fonts.check.mockReturnValue(false);
+  page.documentElement.getBoundingClientRect = () => {
+    fonts.status = "loaded";
+    fonts.check.mockReturnValue(true);
+    return bounds;
+  };
+  note("/demo");
+  const trip = transition();
+  dispatch("pagereveal", { viewTransition: trip });
+  expect(trip.skipTransition).not.toHaveBeenCalled();
+  expect(element(page, "[data-morph=page]").style.viewTransitionName).toBe("page-title");
+});
+
+test("unrelated fonts loading do not suppress a ready suggestion title", () => {
+  const source = pageAt("/previous", '<a href="/demo"><span data-morph="row">Demo</span></a>');
+  source.fonts.status = "loading";
+  element(source.page, "a").dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+  source.dispatch("pageswap", {
+    viewTransition: transition(),
+    activation: { entry: { url: "https://example.test/demo" } },
+  });
+  expect(element(source.page, "[data-morph=row]").style.viewTransitionName).toBe("page-title");
+  const destination = pageAt("/demo", project);
+  destination.fonts.status = "loading";
+  const trip = transition();
+  destination.dispatch("pagereveal", { viewTransition: trip });
+  expect(trip.skipTransition).not.toHaveBeenCalled();
+  expect(element(destination.page, "[data-morph=page]").style.viewTransitionName).toBe(
+    "page-title",
+  );
+});
+
+test("history scroll restores before endpoint measurement and never again on pageshow", async () => {
+  sessionStorage.setItem("gildrb:scroll:/demo", JSON.stringify({ left: 0, top: 480 }));
+  const { page, dispatch, scroll } = pageAt("/demo", project, false, {
+    navigationType: "back_forward",
+  });
+  const measuredAt: number[] = [];
+  element(page, "[data-morph=page]").getBoundingClientRect = () => {
+    measuredAt.push(page.documentElement.scrollTop);
+    return bounds;
+  };
+  dispatch("pageshow", { persisted: false });
+  note("/demo");
+  const trip = transition();
+  dispatch("pagereveal", { viewTransition: trip });
+  expect(measuredAt.length).toBeGreaterThan(0);
+  expect(measuredAt.every((top) => top === 480)).toBe(true);
+  expect(scroll).toHaveBeenCalledOnce();
+  page.documentElement.scrollTop = 500;
+  dispatch("pageshow", { persisted: true });
+  trip.complete();
+  await trip.finished;
+  await vi.advanceTimersByTimeAsync(100);
+  expect(page.documentElement.scrollTop).toBe(500);
+  expect(scroll).toHaveBeenCalledOnce();
+});
+
+test("BFCache restores its saved article position before a new transition", () => {
+  const { page, dispatch, scroll } = pageAt("/demo", project);
+  page.documentElement.scrollTop = 640;
+  dispatch("pagehide");
+  page.documentElement.scrollTop = 0;
+  dispatch("pageshow", { persisted: true });
+  note("/demo");
+  dispatch("pagereveal", { viewTransition: transition() });
+  expect(page.documentElement.scrollTop).toBe(640);
+  expect(scroll).toHaveBeenCalledOnce();
+  expect(element(page, "[data-morph=page]").style.viewTransitionName).toBe("page-title");
+});
+
+test("homepage history position wins over list memory without centering an offscreen row", () => {
+  sessionStorage.setItem("gildrb:scroll:/", JSON.stringify({ left: 0, top: 960 }));
+  sessionStorage.setItem(`${key}:list`, "120");
+  const { page, dispatch, scroll } = pageAt("/", homepage, false, {
+    navigationType: "back_forward",
+  });
+  element(page, "[data-morph=row]").getBoundingClientRect = () => new DOMRect(12, -300, 200, 32);
+  note("/", "/demo");
+  dispatch("pagereveal", { viewTransition: transition() });
+  expect(page.documentElement.scrollTop).toBe(960);
+  expect(scroll).toHaveBeenCalledOnce();
+  expect(element(page, "[data-morph=row]").style.viewTransitionName).toBe("");
+});
+
+for (const saved of [null, "{broken", '{"left":0,"top":null}', '{"left":0,"top":"480"}']) {
+  test(`invalid history position ${saved} leaves native restoration enabled`, () => {
+    if (saved !== null) sessionStorage.setItem("gildrb:scroll:/demo", saved);
+    const { page, dispatch, history, scroll } = pageAt("/demo", project, false, {
+      navigationType: "back_forward",
+    });
+    note("/demo");
+    const trip = transition();
+    dispatch("pagereveal", { viewTransition: trip });
+    expect(history.scrollRestoration).toBe("auto");
+    expect(scroll).not.toHaveBeenCalled();
+    expect(trip.skipTransition).toHaveBeenCalledOnce();
+    expect(element(page, "[data-morph=page]").style.viewTransitionName).toBe("");
+  });
+}
+
+test("storage failure relinquishes manual restoration before history is revealed", () => {
+  const storage = {
+    getItem: sessionStorage.getItem.bind(sessionStorage),
+    setItem: vi.fn(sessionStorage.setItem.bind(sessionStorage)),
+    removeItem: sessionStorage.removeItem.bind(sessionStorage),
+  };
+  vi.stubGlobal("sessionStorage", storage);
+  const { page, dispatch, history, scroll } = pageAt("/demo", project);
+  page.documentElement.scrollTop = 350;
+  dispatch("pagehide");
+  expect(history.scrollRestoration).toBe("manual");
+  storage.setItem.mockImplementation(() => {
+    throw new DOMException("Storage blocked", "SecurityError");
+  });
+  dispatch("pagehide");
+  expect(history.scrollRestoration).toBe("auto");
+  const trip = transition();
+  dispatch("pagereveal", { viewTransition: trip });
+  expect(scroll).not.toHaveBeenCalled();
+  expect(trip.skipTransition).toHaveBeenCalledOnce();
+});
+
+test("blocked history reads leave native restoration and visible startup available", async () => {
+  vi.stubGlobal("sessionStorage", {
+    getItem: () => {
+      throw new DOMException("Storage blocked", "SecurityError");
+    },
+  });
+  const { page, dispatch, history, scroll } = pageAt("/demo", project, false, {
+    navigationType: "back_forward",
+    history: { scrollRestoration: "manual" },
+  });
+  const trip = transition();
+  dispatch("pagereveal", { viewTransition: trip });
+  expect(history.scrollRestoration).toBe("auto");
+  expect(scroll).not.toHaveBeenCalled();
+  expect(trip.skipTransition).toHaveBeenCalledOnce();
+  await settling(page);
+});
+
+test("history still restores once without pagereveal or a view transition", () => {
+  sessionStorage.setItem("gildrb:scroll:/demo", JSON.stringify({ left: 0, top: 480 }));
+  const { page, dispatch, scroll } = pageAt("/demo", project, false, {
+    navigationType: "back_forward",
+    reveal: false,
+  });
+  dispatch("pageshow", { persisted: false });
+  expect(page.documentElement.scrollTop).toBe(480);
+  expect(scroll).toHaveBeenCalledOnce();
+  page.documentElement.scrollTop = 620;
+  dispatch("pagehide");
+  page.documentElement.scrollTop = 0;
+  dispatch("pageshow", { persisted: true });
+  expect(page.documentElement.scrollTop).toBe(620);
+  expect(scroll).toHaveBeenCalledTimes(2);
+});
+
+test("unsupported scroll restoration skips unsafe history snapshots without scrolling", () => {
+  sessionStorage.setItem("gildrb:scroll:/demo", JSON.stringify({ left: 0, top: 480 }));
+  const { dispatch, scroll } = pageAt("/demo", project, false, {
+    navigationType: "back_forward",
+    history: {},
+  });
+  note("/demo");
+  const trip = transition();
+  dispatch("pagereveal", { viewTransition: trip });
+  expect(scroll).not.toHaveBeenCalled();
+  expect(trip.skipTransition).toHaveBeenCalledOnce();
+});
+
+test("a failing history API leaves restoration to the browser and skips the snapshot", () => {
+  sessionStorage.setItem("gildrb:scroll:/demo", JSON.stringify({ left: 0, top: 480 }));
+  const unavailableHistory = {};
+  Object.defineProperty(unavailableHistory, "scrollRestoration", {
+    get: () => "auto",
+    set: () => {
+      throw new DOMException("History unavailable", "SecurityError");
+    },
+  });
+  const { dispatch, scroll } = pageAt("/demo", project, false, {
+    navigationType: "back_forward",
+    history: unavailableHistory,
+  });
+  note("/demo");
+  const trip = transition();
+  dispatch("pagereveal", { viewTransition: trip });
+  expect(scroll).not.toHaveBeenCalled();
+  expect(trip.skipTransition).toHaveBeenCalledOnce();
 });
 
 test("unavailable handoff storage skips before naming outgoing snapshots", () => {
@@ -203,9 +550,8 @@ function landingPage() {
     `<div data-portfolio><div data-group="Projects"><a href="/demo"><span data-morph="row">Demo</span></a></div><div data-slot></div></div><div data-previews></div><script id="preview-data" type="application/json">[{"href":"/demo","$":"Image","src":"/poster.webp"}]</script>`,
     true,
   );
-  vi.spyOn(element(fixture.page, "[data-previews]"), "getBoundingClientRect").mockReturnValue(
-    new DOMRect(12, 200, 496, 500),
-  );
+  element(fixture.page, "[data-previews]").getBoundingClientRect = () =>
+    new DOMRect(12, 200, 496, 500);
   return fixture;
 }
 
