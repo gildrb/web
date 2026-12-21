@@ -28,33 +28,42 @@ const archiveSpan = "2018–2026";
 const WatchEdges = Mount.makeStream("WatchEdges", {}, (node: HTMLElement) =>
   Stream.callback<PortfolioMessage>((queue) =>
     Effect.gen(function* () {
-      const scrollers = [node, node.querySelector<HTMLElement>("[data-rows]")].filter(
-        (element): element is HTMLElement => element !== null,
-      );
-      const scroller = scrollers.find((element) => getComputedStyle(element).overflowY === "auto");
-      if (scroller === undefined) {
+      if (CSS.supports("animation-timeline: scroll()")) {
         Queue.endUnsafe(queue);
         return;
       }
+      const scrollers = [...node.querySelectorAll<HTMLElement>("[data-scroll-list]")];
+      let scroller: HTMLElement | undefined;
       const read = () => {
-        Queue.offerUnsafe(
-          queue,
-          PortfolioMessage.ChangedEdges({
-            top: scroller.scrollTop > 1,
-            bottom: scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > 1,
-          }),
-        );
+        const top = scroller !== undefined && scroller.scrollTop > 1;
+        const bottom =
+          scroller !== undefined &&
+          scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > 1;
+        // Keep the pre-paint fallback in sync after scrolling, not only after `align.ts` runs.
+        node.style.setProperty("--list-overflows", bottom ? "1" : "0");
+        Queue.offerUnsafe(queue, PortfolioMessage.ChangedEdges({ top, bottom }));
       };
-      const observer = new ResizeObserver(() => read());
+      const refresh = () => {
+        const next = scrollers.find((element) => getComputedStyle(element).overflowY === "auto");
+        if (next !== scroller) {
+          scroller?.removeEventListener("scroll", read);
+          scroller = next;
+          scroller?.addEventListener("scroll", read, { passive: true });
+        }
+        read();
+      };
+      const observer = new ResizeObserver(refresh);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           observer.disconnect();
-          scroller.removeEventListener("scroll", read);
+          scroller?.removeEventListener("scroll", read);
+          window.removeEventListener("resize", refresh);
         }),
       );
-      observer.observe(scroller);
-      scroller.addEventListener("scroll", read, { passive: true });
-      read();
+      observer.observe(node);
+      for (const element of scrollers) observer.observe(element);
+      window.addEventListener("resize", refresh, { passive: true });
+      refresh();
     }),
   ),
 );
