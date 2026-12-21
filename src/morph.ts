@@ -118,26 +118,12 @@ function pathOf(href: string): string {
   return new URL(href, location.href).pathname.replace(/(.)\/$/, "$1");
 }
 
-/** The homepage list's scroller, where the list scrolls (phones, dense desktops). */
-function scrollerOf(element: Element): HTMLElement | null {
-  return (
-    [
-      element.closest("[data-scroll-list] [data-scroll-list]"),
-      element.closest("[data-scroll-list]"),
-    ].find(
-      (candidate): candidate is HTMLElement =>
-        candidate instanceof HTMLElement && getComputedStyle(candidate).overflowY === "auto",
-    ) ?? null
-  );
-}
-
 /**
  * Self-contained: it runs inlined (`morphScript`), so it uses only what it defines or is given.
  */
 function morphTransitions(
   config: typeof morph,
   path: typeof pathOf,
-  scroller: typeof scrollerOf,
   frame: typeof previewFrame,
 ): void {
   const root = document.documentElement;
@@ -151,16 +137,11 @@ function morphTransitions(
   ];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const desktop = matchMedia("(min-width: 768px)");
-  // At least half of it shows, in the viewport and in its scroller.
+  // At least half of it shows in the document's viewport.
   const onScreen = (element: Element) => {
     const own = element.getBoundingClientRect();
-    const clip = scroller(element)?.getBoundingClientRect();
-    const width =
-      Math.min(own.right, innerWidth, clip?.right ?? Infinity) -
-      Math.max(own.left, 0, clip?.left ?? 0);
-    const height =
-      Math.min(own.bottom, innerHeight, clip?.bottom ?? Infinity) -
-      Math.max(own.top, 0, clip?.top ?? 0);
+    const width = Math.min(own.right, root.clientWidth) - Math.max(own.left, 0);
+    const height = Math.min(own.bottom, root.clientHeight) - Math.max(own.top, 0);
     const area = own.width * own.height;
     return area > 0 && Math.max(0, width) * Math.max(0, height) >= area / 2;
   };
@@ -251,7 +232,7 @@ function morphTransitions(
       // screen or more from where the next page's title stands: the page fades over instead.
       const home = link.closest("[data-portfolio]") !== null;
       if (home) {
-        listTop = scroller(row)?.scrollTop ?? 0;
+        listTop = root.scrollTop;
       }
       from = home && onScreen(row) ? row : null;
       image = home
@@ -430,9 +411,8 @@ function morphTransitions(
         transition.skipTransition();
         return;
       }
-      // The list as it was left, so the row is where the reader last saw it. Pages reached from
-      // a page's foot have a row elsewhere in the list: it is brought to the list's middle.
-      const list = scroller(own);
+      // Restore the document so the row is where the reader last saw it. Pages reached from
+      // a page's foot bring their row into the middle of the viewport.
       let saved: string | null = null;
       try {
         saved = sessionStorage.getItem(`${config.key}:list`);
@@ -440,11 +420,13 @@ function morphTransitions(
         // Keep the browser's restored position when storage is unavailable.
       }
       const top = saved === null ? NaN : Number(saved);
-      if (list && Number.isFinite(top)) list.scrollTop = top;
-      if (list && !onScreen(own)) {
-        const clip = list.getBoundingClientRect();
+      if (Number.isFinite(top)) root.scrollTo({ top, behavior: "instant" });
+      if (!onScreen(own)) {
         const box = own.getBoundingClientRect();
-        list.scrollTop += box.top - clip.top - (clip.height - box.height) / 2;
+        root.scrollTo({
+          top: root.scrollTop + box.top - (innerHeight - box.height) / 2,
+          behavior: "instant",
+        });
       }
       title = onScreen(own) ? own : null;
       if (note.image === true && title) landed = placeholder(project);
@@ -529,4 +511,4 @@ function morphTransitions(
 }
 
 /** For the head of every page (`layout.tsx`). */
-export const morphScript = `(${morphTransitions.toString()})(${JSON.stringify(morph)},${pathOf.toString()},${scrollerOf.toString()},${previewFrame.toString()})`;
+export const morphScript = `(${morphTransitions.toString()})(${JSON.stringify(morph)},${pathOf.toString()},${previewFrame.toString()})`;

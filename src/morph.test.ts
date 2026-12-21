@@ -27,6 +27,10 @@ afterEach(() => {
 function pageAt(path: string, html: string, wide = false) {
   const page = document.implementation.createHTMLDocument();
   page.body.innerHTML = html;
+  Object.defineProperties(page.documentElement, {
+    clientWidth: { value: wide ? 1024 : 390 },
+    clientHeight: { value: 844 },
+  });
   const events = new EventTarget();
   const reduced = Object.assign(new EventTarget(), { matches: false });
   runInNewContext(morphScript, {
@@ -38,7 +42,6 @@ function pageAt(path: string, html: string, wide = false) {
     addEventListener: events.addEventListener.bind(events),
     innerWidth: wide ? 1024 : 390,
     innerHeight: 844,
-    getComputedStyle,
     Element,
     HTMLElement,
     HTMLAnchorElement,
@@ -88,6 +91,7 @@ test("history navigation names its homepage row without borrowing another previe
     "/",
     `${homepage}<div data-previews data-shown><div data-morph-image="/other" data-current></div></div>`,
   );
+  page.documentElement.scrollTop = 320;
   const trip = transition();
   dispatch("pageswap", {
     viewTransition: trip,
@@ -96,10 +100,15 @@ test("history navigation names its homepage row without borrowing another previe
   expect(element(page, "[data-morph=row]").style.viewTransitionName).toBe("page-title");
   expect(element(page, "[data-morph-image]").style.viewTransitionName).toBe("");
   expect(trip.skipTransition).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem(`${key}:list`)).toBe("320");
   dispatch("pagehide");
   expect(element(page, "[data-morph=row]").style.viewTransitionName).toBe("");
   // Hiding the outgoing document must not cancel the next document's transition.
   expect(trip.skipTransition).not.toHaveBeenCalled();
+  const returned = pageAt("/", homepage);
+  note("/", "/demo");
+  returned.dispatch("pagereveal", { viewTransition: transition() });
+  expect(returned.page.documentElement.scrollTop).toBe(320);
 });
 
 test("the preview belonging to the normalized destination travels", () => {

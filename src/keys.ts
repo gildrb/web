@@ -112,7 +112,7 @@ function isCommandKey(event: KeyboardEvent): boolean {
   if (!(target instanceof HTMLElement)) return true;
   if (target.isContentEditable || target.closest("input, textarea, select")) return false;
   const island = target.closest<HTMLElement>("[data-island]")?.dataset.island;
-  return island === undefined || island === "portfolio" || island === "email";
+  return island === undefined || island === "email";
 }
 
 /** Whether Enter already does something here: activate a link or a control. */
@@ -124,22 +124,13 @@ function isInteractive(element: Element | null): boolean {
   );
 }
 
-/**
- * Keeps the selected row out from under the list's edge fades, where the list scrolls (dense
- * desktops). Elsewhere the table fits the viewport and nothing moves. A fade covers at most one
- * row, so a row's height clears it.
- */
+/** Keeps the keyboard-selected row inside the document's viewport. */
 function reveal(row: HTMLElement): void {
-  const scroller = [...document.querySelectorAll<HTMLElement>("[data-scroll-list]")].find(
-    (element) => getComputedStyle(element).overflowY === "auto",
-  );
-  if (!scroller) return;
   const box = row.getBoundingClientRect();
-  const view = scroller.getBoundingClientRect();
-  const top = view.top + box.height - box.top;
-  const bottom = box.bottom - (view.bottom - box.height);
-  if (top > 0) scroller.scrollTop -= top;
-  else if (bottom > 0) scroller.scrollTop += bottom;
+  if (box.top < 0) window.scrollBy({ top: box.top, behavior: "instant" });
+  else if (box.bottom > innerHeight) {
+    window.scrollBy({ top: box.bottom - innerHeight, behavior: "instant" });
+  }
 }
 
 /**

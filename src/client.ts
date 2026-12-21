@@ -1,4 +1,3 @@
-import { align } from "./align.ts";
 import { loadPagesAhead } from "./ahead.ts";
 import { compareRows, origin, type SortDirection, type SortKey } from "./site.ts";
 import { enableKeys } from "./keys.ts";
@@ -24,19 +23,6 @@ void morphSettled().then(() => {
 // After `enableZoom`: an enlarged artwork takes Escape first, before it can mean "go home".
 enableKeys();
 enablePreview();
-
-const updateLayout = () => align();
-const resized = new ResizeObserver(() => setTimeout(updateLayout, 0));
-for (const target of [
-  document.querySelector("main"),
-  document.querySelector("aside nav"),
-  document.querySelector("[data-portfolio]"),
-]) {
-  if (target) resized.observe(target);
-}
-document.fonts.addEventListener("loadingdone", updateLayout);
-addEventListener("load", updateLayout);
-addEventListener("resize", updateLayout);
 
 // Restore the scroll position on back/forward navigation, which the sticky layout confuses.
 const scrollKey = `gildrb:scroll:${location.pathname}${location.search}`;
@@ -66,7 +52,7 @@ addEventListener("pageshow", (event) => {
   }
   if (!position) return;
   const { left, top } = position;
-  const restore = () => scrollTo(left, top);
+  const restore = () => scrollTo({ left, top, behavior: "instant" });
   restore();
   requestAnimationFrame(() => {
     restore();
@@ -105,14 +91,10 @@ if (document.getElementById("site-title")) {
     event.preventDefault();
     const items = [
       ...document.querySelectorAll<HTMLElement>(
-        "[data-home-links] a[href], [data-home-links] button",
-      ),
-      ...document.querySelectorAll<HTMLElement>(
-        "main a[href], main button:not([disabled]), main input:not([disabled])",
+        "main a[href], main button:not([disabled]), main input:not([disabled]), [data-home-links] a[href], [data-home-links] button",
       ),
     ].filter(
-      (item, index, all) =>
-        all.indexOf(item) === index &&
+      (item) =>
         item.tabIndex >= 0 &&
         !item.closest("[aria-hidden='true']") &&
         item.getClientRects().length > 0 &&

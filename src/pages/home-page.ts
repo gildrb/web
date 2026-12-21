@@ -15,10 +15,9 @@ import { x } from "../x.ts";
 const title = `${person.name} (${person.handle})`;
 
 /** What search results and link previews show under the name. */
-const description =
-  "Designer and programmer, based in Germany. Clients include: Exo Labs, Local Studio, Local AI, n0thing and mL7.";
+const description = person.about;
 
-/** The homepage: the name, the About line, the table of projects, the preview room. */
+/** The homepage: the name, the introduction, the table of projects, the preview room. */
 export const HomePage = Html.component({
   name: "HomePage",
   props: Schema.Struct({
@@ -32,10 +31,8 @@ export const HomePage = Html.component({
   init: () => null,
   update: ($) => $.model,
   head: ({ props }) => [
-    HtmlHead.htmlClass(x(layoutStyles.html, layoutStyles.fixedViewport)),
-    HtmlHead.bodyClass(
-      x(ui.sans, layoutStyles.body, layoutStyles.homeBody, layoutStyles.fixedViewport),
-    ),
+    HtmlHead.htmlClass(x(layoutStyles.html)),
+    HtmlHead.bodyClass(x(ui.sans, layoutStyles.body, layoutStyles.homeBody)),
     Head.title(title),
     HtmlHead.meta({ name: "description", content: description }),
     HtmlHead.meta({ name: "author", content: person.name }),
@@ -62,23 +59,18 @@ export const HomePage = Html.component({
   view: (h, _model) => {
     const { more } = h.props;
     return Shell(h, true, [
-      Sidebar(h, true, { "aria-labelledby": "site-title" }).children(
-        Name(h),
-        Links(h, "Home", Email(h, { key: "email" })),
-      ),
+      Sidebar(h, true, { "aria-labelledby": "site-title" }).children(Name(h)),
       Main(h, true, [
-        h.section
-          .class(x(homeStyles.summary))
-          .attrs({ "aria-labelledby": "profile-summary-title" })
-          .children(
-            h.h2
-              .class(x(ui.label, homeStyles.heading))
-              .id("profile-summary-title")
-              .children("About"),
-            h.p.class(x(ui.text)).children(about.shown),
-          ),
+        h.p.class(x(ui.text, homeStyles.summary)).children(
+          `${about.role} at `,
+          h.a
+            .class(x(ui.outbound, ui.respond, ui.focusRing, homeStyles.employer))
+            .attrs({ href: about.employer.href, rel: "noopener noreferrer" })
+            .children(about.employer.label),
+          `. ${about.interests}`,
+        ),
         // Works the table does not lead to: archive-only ones and those of unlisted cases.
-        Portfolio(h, { key: "portfolio", props: { more } }),
+        Portfolio(h, more),
         h.div
           .class(x(slotStyles.height, homeStyles.slotFrame))
           .attrs({ "aria-hidden": "true", "data-slot-frame": "" }),
@@ -87,27 +79,20 @@ export const HomePage = Html.component({
           .attrs({ "aria-hidden": "true", "data-previews": "" })
           .children(h.div.attrs({ "data-preview-still": "" })),
       ]),
+      Links(h, "Home", Email(h, { key: "email" })),
     ]);
   },
 });
 
 const styles = stylex.create({
-  /** Phones only: desktop starts the table on Contact's line. */
+  /** The introduction shares the name's desktop row and precedes the table on phones. */
   summary: {
-    display: { default: null, [media.desktop]: "none" },
     maxWidth: space.contentColumn,
-    gridColumn: { default: null, [media.mobile]: "1 / -1" },
-    gridRow: { default: null, [media.mobile]: 3 },
-    // Phones: the table's label baseline two line intervals (64px) below the About line's, as on
-    // desktop; the label's own touch inset is part of that distance.
-    marginBottom: {
-      default: space.groupGap,
-      [media.mobile]: `calc(8 * ${space.unit} - ${space.linkLineHeight} - ${space.touchInset})`,
-    },
+    gridRow: { default: null, [media.desktop]: 1 },
+    marginBottom: space.groupGap,
+    textWrap: "balance",
   },
-  heading: {
-    marginBottom: { default: space.sectionContentGap, [media.desktop]: space.linkGap },
-  },
+  employer: { color: "inherit" },
   /**
    * The room below the table, to the page's bottom inset (the layout's last row): the pictures
    * hang from its top, on the fields from the text's left edge (`preview.ts` sizes them). The
@@ -118,8 +103,8 @@ const styles = stylex.create({
     gridRow: 3,
     position: "relative",
     minHeight: 0,
-    // Unclipped: a picture arrives from 40px above or below its place (`previewStyles.preview`)
-    // and its spring overshoots; the fixed homepage viewport keeps it from sizing the page.
+    // Hidden pictures never extend the document; shown pictures can overshoot their entrance.
+    overflow: { default: "clip", ":is([data-shown])": "visible" },
     pointerEvents: "none",
     opacity: { default: 0, ":is([data-shown])": 1 },
     transitionProperty: "opacity",

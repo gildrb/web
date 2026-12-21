@@ -223,6 +223,7 @@ function enable(): void {
   });
 
   new ResizeObserver(place).observe(area);
+  window.addEventListener("scroll", place, { passive: true });
   desktop.addEventListener("change", () => {
     load();
     place();

@@ -11,9 +11,10 @@ export type Link = { label: string; href: string };
  * (`person.about`). profile.json gives the employer as `worksFor`.
  */
 export const about = {
-  employer: { label: "Sybil Solutions", href: "https://www.sybilsolutions.ai/" },
-  shown: "Designer and programmer, based in Germany.",
-} as const satisfies { employer: Link; shown: string };
+  employer: { label: "Empero", href: "https://empero.org/" },
+  role: "Product Manager",
+  interests: "Learning FPV and reading philosophy.",
+} as const satisfies { employer: Link; role: string; interests: string };
 
 /**
  * Who this site is about. Keep it to facts that stay true: every page, feed and identity
@@ -26,9 +27,9 @@ export const person = {
   familyName: "Rodrigues Barbosa",
   handle: "gildrb",
   alternateNames: ["Gil", "gildrb", "Gil Rodrigues Barbosa", "Gil Domingos Rodrigues Barbosa"],
-  role: "Design Engineer",
+  role: about.role,
   /** The About text: the homepage, metadata, feeds and llms.txt. */
-  about: about.shown,
+  about: `${about.role} at ${about.employer.label}. ${about.interests}`,
 } as const;
 
 /** The signature on every page, in the build's year. */
@@ -130,7 +131,7 @@ export const cases: readonly Case[] = [
     repository: "https://github.com/sybil-solutions/local-studio",
     links: [
       { label: "Site", href: "https://localstudio.ai/" },
-      { label: "Sybil Solutions", href: about.employer.href },
+      { label: "Sybil Solutions", href: "https://www.sybilsolutions.ai/" },
     ],
     description: "Brand, website and native app for Local Studio, private AI on a Mac.",
     ogDescription: "Brand, website and native app for Local Studio, private AI on a Mac.",
@@ -444,7 +445,7 @@ export const pages = [
     slug: "about",
     name: "About",
     kind: "AboutPage",
-    description: "About Gil Rodrigues (gildrb), a design engineer based in Germany.",
+    description: `About Gil Rodrigues (gildrb). ${person.about}`,
   },
   {
     slug: "contact",

@@ -1,30 +1,23 @@
 import type { View } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import { contacts, profiles, signature, type Link } from "../site.ts";
-import { media, rootMarker, space } from "../tokens.stylex.ts";
+import { media, space } from "../tokens.stylex.ts";
 import { ui, untranslated } from "../ui.ts";
 import * as stylex from "@stylexjs/stylex";
 import { x, type Style } from "../x.ts";
 
-/** Where the links stand: an inner page's sidebar, the homepage's, or the homepage list's end. */
-type Place = "Page" | "Home" | "List";
+/** Where the links stand: an inner page's sidebar or beside the homepage table. */
+type Place = "Page" | "Home";
 
-/** The signature ("© 2026 Gil Rodrigues"), on a label's line. */
-export const Signature = <M>(h: Html.H<M>, style: Style) =>
-  h.p.class(x(ui.label, style)).children(signature);
-
-/**
- * Contact, then the profile links, then the signature on desktop. Phones set Links and Contact
- * side by side, Links on the left. `email` is the copy button: a component in the page shell.
- */
+/** Contact, then profile links. The homepage also keeps its signature here on phones. */
 export const Links = <M>(h: Html.H<M>, place: Place, email: View.Content<M>) => {
-  const link = (item: Link, placement: Style, me: boolean) =>
+  const link = (item: Link, me: boolean) =>
     h.a
-      .class(x(ui.quiet, ui.respond, ui.focusRing, styles.link, placement))
+      .class(x(ui.quiet, ui.respond, ui.focusRing, styles.link))
       .attrs({
         href: item.href,
         rel: me ? "me noopener noreferrer" : "noopener noreferrer",
-        itemProp: place === "List" || !me ? undefined : "sameAs",
+        itemProp: me ? "sameAs" : undefined,
         ...untranslated,
       })
       .children(h.span.attr("data-nosnippet", "").children(item.label));
@@ -39,20 +32,29 @@ export const Links = <M>(h: Html.H<M>, place: Place, email: View.Content<M>) => 
         .class(x(styles.linkGroup))
         .children(
           h.p
-            .class(x(ui.label, styles.label, styles.contactLabel))
+            .class(x(ui.label, styles.label))
             .children(h.span.attr("data-nosnippet", "").children("Contact")),
           email,
-          ...contacts.map((item) => link(item, null, false)),
+          ...contacts.map((item) => link(item, false)),
         ),
       h.div
-        .class(x(styles.linkGroup, styles.profiles))
+        .class(x(styles.linkGroup))
         .children(
           h.p
-            .class(x(ui.label, styles.label, styles.profileLabel, styles.profileGroup))
+            .class(x(ui.label, styles.label, styles.profileLabel))
             .children(h.span.attr("data-nosnippet", "").children("Links")),
-          ...profiles.map((item) => link(item, styles.profileGroup, true)),
+          ...profiles.map((item) => link(item, true)),
         ),
-      Signature(h, [styles.label, styles.sidebarSignature]),
+      h.p
+        .class(
+          x(
+            ui.label,
+            styles.label,
+            styles.sidebarSignature,
+            place === "Page" && styles.pageSignature,
+          ),
+        )
+        .children(signature),
     );
 };
 
@@ -62,8 +64,6 @@ function placeStyle(place: Place): Style {
       return styles.page;
     case "Home":
       return styles.home;
-    case "List":
-      return styles.list;
     default: {
       const _: never = place;
       return _;
@@ -74,7 +74,7 @@ function placeStyle(place: Place): Style {
 const linksStyles = stylex.create({
   links: {
     display: "flex",
-    flexDirection: { default: "column", [media.mobile]: "row" },
+    flexDirection: "column",
     rowGap: space.linkGap,
     gridColumn: { default: null, [media.mobile]: "1 / -1" },
   },
@@ -84,55 +84,25 @@ const linksStyles = stylex.create({
     marginTop: { default: null, [media.mobile]: space.groupGap },
   },
   home: {
-    display: { default: "flex", [media.mobile]: "none" },
-    // Desktop: beside the lists, so the Projects label stands on Contact's line.
-    gridRow: 2,
+    // Desktop: beside the table, so Projects stands on Contact's line.
+    gridColumn: { default: null, [media.desktop]: 1 },
+    gridRow: { default: null, [media.desktop]: 2 },
     alignSelf: { default: null, [media.desktop]: "start" },
+    marginTop: { default: null, [media.mobile]: space.groupGap },
   },
-  /** Phones: one empty line below Archive, as a later group's label stands below its rows. */
-  list: {
-    display: { default: "none", [media.mobile]: "flex" },
-    paddingTop: `calc(8 * ${space.unit} - ${space.linkLineHeight} - ${space.touchInset})`,
-    paddingBottom: space.touchInset,
-  },
-  /** Desktop: one list, as if ungrouped. Phones: Links and Contact side by side (`profiles`). */
-  linkGroup: {
-    display: { default: "contents", [media.mobile]: "flex" },
-    flexDirection: "column",
-    rowGap: space.linkGap,
-    flex: { default: null, [media.mobile]: "1 1 0" },
-    minWidth: 0,
-  },
-  /** Phones: Links first, on the left half; Contact takes the right half. */
-  profiles: {
-    order: { default: null, [media.mobile]: -1 },
-    flex: { default: null, [media.mobile]: "0 0 50%" },
-  },
+  /** One regular list rhythm at every width, with Contact before Links. */
+  linkGroup: { display: "contents" },
   label: { width: "fit-content" },
-  profileLabel: { marginTop: { default: null, [media.desktop]: space.sidebarBaselinePitch } },
-  /** Desktop: under the profile links, a label's pitch below, as Links stands below Contact. */
+  profileLabel: { marginTop: space.sidebarBaselinePitch },
+  /** Under the profile links, a label's pitch below. */
   sidebarSignature: {
-    display: { default: "none", [media.desktop]: "block" },
     marginTop: space.sidebarBaselinePitch,
     whiteSpace: "nowrap",
   },
-  /** Compact (a dense homepage too short for the whole sidebar, see `align.ts`): contact stays. */
-  profileGroup: {
-    display: {
-      default: null,
-      [stylex.when.ancestor("[data-compact]", rootMarker)]: { [media.desktop]: "none" },
-    },
-  },
+  pageSignature: { display: { default: "block", [media.mobile]: "none" } },
   link: {
     paddingBlock: `calc(${space.linkGap} / 2)`,
     marginBlock: `calc(${space.linkGap} / -2)`,
-  },
-  contactLabel: {
-    marginTop: {
-      default: `calc(${space.sectionGap} - ${space.sectionContentGap})`,
-      [media.desktop]: 0,
-      [media.mobile]: 0,
-    },
   },
 });
 

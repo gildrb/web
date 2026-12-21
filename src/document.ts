@@ -1,5 +1,4 @@
 import { fontGate } from "./entry.ts";
-import { align } from "./align.ts";
 import { morphCss, morphScript, staticMorphCss } from "./morph.ts";
 import { pageScrollbar } from "./scrollbar.ts";
 import { previewScript, themeCss } from "./theme.ts";
@@ -36,13 +35,6 @@ export const globalCss = [
   `::selection{color:${colors.bg};background:${colors.primary}}`,
   // A touch shows nothing: no grey tap flash, and no press state takes its place.
   "a,button{-webkit-tap-highlight-color:transparent}",
-  // Where the homepage list scrolls (phones, dense desktop), the edge fades (`portfolio.tsx`) dim
-  // rows as they near an edge. Under the top fade a row also fades as a whole, in its own view
-  // timeline, and is gone by the time its text reaches the edge (12%: a 64px phone row's 8px
-  // inset, a 32px desktop row's 4px): no row is cut while it shows, so no sliver of a word is
-  // left at the top edge. There the fade already covers it nearly whole.
-  "@keyframes list-row{entry 0%,exit 0%{opacity:1}exit 12%,exit 100%{opacity:0}}",
-  "@supports (animation-timeline:view()){@media (max-width:767px){[data-rows]>div>*{animation:list-row linear both;animation-timeline:view()}}@media (min-width:768px){[data-dense] [data-rows]>div>*{animation:list-row linear both;animation-timeline:view()}}}",
   // In-page links glide unless motion is reduced. Between pages, only a project's title moves
   // (`morph.ts`).
   "@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}",
@@ -73,11 +65,10 @@ export const globalCss = [
   `@media (scripting:none){${staticMorphCss}}`,
 ].join("\n");
 
-// Defined in the head, run at the body's end (`bodyScript`), so the bytes past `<body` stay
-// content. The font gate calls `__align` too; the scrollbar must not wait for the island script.
+// Defined in the head and run at the body's end so the scrollbar does not wait for hydration.
 // The title transition listens from the head, before the page's first frame.
-export const headScript = `window.__align=()=>(${align.toString()})();window.__pageScrollbar=${pageScrollbar.toString()};${morphScript}`;
-const bodyScript = "__align();__pageScrollbar()";
+export const headScript = `window.__pageScrollbar=${pageScrollbar.toString()};${morphScript}`;
+const bodyScript = "__pageScrollbar()";
 
 /**
  * Chrome prerenders a page of this site once a pointer rests on its link (about 200ms) or presses

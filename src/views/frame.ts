@@ -3,21 +3,10 @@ import { Html, HtmlHead } from "@effect/ui/html";
 import * as stylex from "@stylexjs/stylex";
 import { Email } from "../components/email.ts";
 import { origin, person, signature } from "../site.ts";
-import {
-  baseline,
-  colors,
-  fontFeatures,
-  media,
-  rootMarker,
-  space,
-  typeScale,
-} from "../tokens.stylex.ts";
+import { baseline, colors, fontFeatures, media, space, typeScale } from "../tokens.stylex.ts";
 import { ui, untranslated } from "../ui.ts";
 import { Links } from "./links.ts";
 import { x } from "../x.ts";
-
-// The layout styles, shared with the Preact views during the transition
-// (`layout.tsx`): the grid, the sidebar, the name bar, the skips.
 
 /** The phone page's side margin, half a line; the sticky name bar bleeds across it to the
  *  viewport edge. */
@@ -41,12 +30,6 @@ export const layoutStyles = stylex.create({
     backgroundColor: colors.bg,
     colorScheme: colors.scheme,
   },
-  /**
-   * The homepage fits the viewport; only the project list scrolls. On phones it always does; on
-   * desktop the content fits until `data-dense` (see `align.ts`) holds it to the viewport.
-   * Clipping covers heights too short for even its compact sidebar.
-   */
-  fixedViewport: { height: "100dvh", overflow: "hidden" },
   body: {
     // Held hidden by the font gate until Allo is ready; see `fontGate`.
     visibility: "var(--first-paint, visible)",
@@ -91,8 +74,8 @@ export const layoutStyles = stylex.create({
   },
   /**
    * Phones: the page ends a section gap below its last row, and clears Safari's bottom bar,
-   * which floats over the page. A column at least the viewport tall, so on a short page the
-   * signature still sits at the foot (`signatureMobile`), where the homepage's does.
+   * which floats over the page. A column at least the viewport tall keeps a short inner
+   * page's signature at the foot.
    */
   // StyleX merges by property: `display` and `minHeight` here replace `layout`'s whole value, so
   // the desktop defaults are restated.
@@ -106,25 +89,20 @@ export const layoutStyles = stylex.create({
     },
   },
   homeLayout: {
-    // Desktop: the name alone on the first row, then the lists beside the sidebar links, and the
-    // room left below them, where the homepage previews a row's picture (`home.tsx`).
+    // Desktop: name and introduction, links beside the table, then the preview room.
+    // Phones: these same elements follow their document order.
     gridTemplateRows: {
       default: null,
       [media.desktop]: "auto auto 1fr",
-      [media.mobile]: "auto auto auto minmax(0, 1fr)",
-      // Dense: like on phones, the page holds to the viewport and the project list scrolls. The
-      // list's row still grows to fit the sidebar links, so those are never cut off.
-      [stylex.when.ancestor("[data-dense]", rootMarker)]: { [media.desktop]: "auto 1fr auto" },
     },
     rowGap: 0,
     paddingBlock: { default: null, [media.desktop]: space.pageInset },
-    height: {
-      default: null,
-      [media.mobile]: "100dvh",
-      [stylex.when.ancestor("[data-dense]", rootMarker)]: { [media.desktop]: "100dvh" },
-    },
     minHeight: "100dvh",
     alignContent: { default: null, [media.mobile]: "start" },
+    paddingBottom: {
+      default: space.pageInset,
+      [media.mobile]: `calc(${space.sectionGap} + env(safe-area-inset-bottom))`,
+    },
   },
   sidebar: {
     position: { default: "sticky", [media.mobile]: "relative" },
@@ -135,7 +113,7 @@ export const layoutStyles = stylex.create({
     display: { default: "flex", [media.mobile]: "contents" },
     flexDirection: "column",
   },
-  /** Homepage desktop: sidebar and content share three subgrid rows (name, lists, room). */
+  /** Homepage desktop: content shares three subgrid rows (introduction, table, previews). */
   homeColumn: {
     position: { default: null, [media.desktop]: "static" },
     display: { default: null, [media.desktop]: "grid", [media.mobile]: "contents" },
@@ -144,6 +122,11 @@ export const layoutStyles = stylex.create({
     height: { default: null, [media.desktop]: "auto" },
     minHeight: { default: null, [media.desktop]: 0 },
     padding: { default: null, [media.desktop]: 0 },
+  },
+  /** Only the name row belongs to the homepage sidebar; the links are a sibling below. */
+  homeSidebar: {
+    gridColumn: { default: null, [media.desktop]: 1 },
+    gridRow: { default: null, [media.desktop]: 1 },
   },
   content: {
     minWidth: 0,
@@ -202,6 +185,8 @@ export const layoutStyles = stylex.create({
   homeName: {
     gridRow: 1,
     alignSelf: "start",
+    order: 0,
+    position: "relative",
   },
 
   /** Inner pages: the name block, one line on desktop; phones put the page after a bar. */
@@ -222,8 +207,7 @@ export const layoutStyles = stylex.create({
     display: { default: "none", [media.mobile]: "block" },
     color: colors.primary,
   },
-  /** Phones: last in the flow, its box ending a touch inset below the text, where the homepage's
-   *  signature stands (`portfolio.tsx` `signature`). Desktop keeps it in the sidebar (`Links`). */
+  /** Phones: last in an inner page's flow. Desktop keeps the signature in `Links`. */
   signature: {
     display: { default: "block", [media.desktop]: "none" },
 
@@ -262,7 +246,7 @@ export const Shell = <M>(h: Html.H<M>, home: boolean, children: View.Children<M,
 /** The sidebar: the skip link, the name, and where people find Gil (`Links`). */
 export const Sidebar = <M>(h: Html.H<M>, home: boolean, label: Record<string, string>) =>
   h.aside
-    .class(x(layoutStyles.sidebar, home && layoutStyles.homeColumn))
+    .class(x(layoutStyles.sidebar, home && [layoutStyles.homeColumn, layoutStyles.homeSidebar]))
     .attrs(label)
     .children(
       h.a
@@ -287,8 +271,8 @@ export const Main = <M>(h: Html.H<M>, home: boolean, children: View.Children<M, 
       // `display: contents`; this marker can, and being out of flow it takes no grid cell.
       h.span.class(x(layoutStyles.skipTarget)).attrs({ id: "content", tabindex: "-1" }),
       children,
-      // Phones: the signature follows the page's content; the homepage keeps its own, in the
-      // table's list (`portfolio.tsx`). Desktop keeps it in the sidebar (`Links`).
+      // Inner pages keep their phone signature after the content and navigation.
+      // The homepage's single navigation owns its signature at every width.
       !home && phoneSignature(h),
     );
 
@@ -338,15 +322,9 @@ export const frameHead = (options: FrameOptions) => {
   const shareDescription = options.shareDescription ?? description;
   const image = options.image ?? placeholderImage();
   return [
-    HtmlHead.htmlClass(
-      x(rootMarker, layoutStyles.html, options.home && layoutStyles.fixedViewport),
-    ),
+    HtmlHead.htmlClass(x(layoutStyles.html)),
     HtmlHead.bodyClass(
-      x(
-        ui.sans,
-        layoutStyles.body,
-        options.home ? [layoutStyles.homeBody, layoutStyles.fixedViewport] : layoutStyles.caseBody,
-      ),
+      x(ui.sans, layoutStyles.body, options.home ? layoutStyles.homeBody : layoutStyles.caseBody),
     ),
     Head.title(title),
     HtmlHead.meta({ name: "description", content: description }),

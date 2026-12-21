@@ -1,8 +1,10 @@
 # About Gil Rodrigues (gildrb)
 
-I'm Gil Rodrigues, a design engineer based in Germany. Online I go by gildrb; my full name is Gil Domingos Rodrigues Barbosa, and Gil Rodrigues Barbosa refers to me too.
+I'm Gil Rodrigues, a designer based in Germany. Online I go by gildrb; my full name is Gil Domingos Rodrigues Barbosa, and Gil Rodrigues Barbosa refers to me too.
 
-Today I work at [Sybil Solutions](https://www.sybilsolutions.ai/) with its founder, Sherif Cherfa (0xSero), on [Local Studio](/local-studio): its brand, its website and its native Mac and Linux app. I also study Artificial Intelligence and Data Science at the University of Würzburg.
+I'm a Product Manager at [Empero](https://empero.org/). I'm learning FPV and reading philosophy.
+
+My work for [Sybil Solutions](https://www.sybilsolutions.ai/) with its founder, Sherif Cherfa (0xSero), covers [Local Studio](/local-studio): its brand, its website and its native Mac and Linux app. I also study Artificial Intelligence and Data Science at the University of Würzburg.
 
 I design interfaces and build them to production myself: brand, type, layout and the code behind them. My habit is min-maxing: I measure speed, size and correctness, and keep a change only when it improves them, even when that costs more time.
 
