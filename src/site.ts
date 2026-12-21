@@ -13,7 +13,7 @@ export type Link = { label: string; href: string };
 export const about = {
   employer: { label: "Empero", href: "https://empero.org/" },
   role: "Product Manager",
-  interests: "Learning FPV and reading philosophy.",
+  interests: "Currently flying an FPV drone or reading a book.",
 } as const satisfies { employer: Link; role: string; interests: string };
 
 /**

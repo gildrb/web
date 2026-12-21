@@ -2,7 +2,7 @@
 
 I'm Gil Rodrigues, a designer based in Germany. Online I go by gildrb; my full name is Gil Domingos Rodrigues Barbosa, and Gil Rodrigues Barbosa refers to me too.
 
-I'm a Product Manager at [Empero](https://empero.org/). I'm learning FPV and reading philosophy.
+I'm a Product Manager at [Empero](https://empero.org/). Currently flying an FPV drone or reading a book.
 
 My work for [Sybil Solutions](https://www.sybilsolutions.ai/) with its founder, Sherif Cherfa (0xSero), covers [Local Studio](/local-studio): its brand, its website and its native Mac and Linux app. I also study Artificial Intelligence and Data Science at the University of Würzburg.
 
