@@ -11,20 +11,23 @@ import { signalHydrationComplete } from "./hydrated.ts";
  * Once every instance has adopted its server nodes, `gildrb:hydrated` fires: page scripts that
  * decorate the hydrated tree (the homepage preview) wait for it.
  */
-const app = document.getElementById("app");
-const stateElement = document.getElementById("state");
-if (app === null || stateElement === null || stateElement.textContent === null) {
-  throw new Error("The page carries no server state to hydrate.");
-}
+export async function hydrateWhen(settled: Promise<void>): Promise<void> {
+  const app = document.getElementById("app");
+  const stateElement = document.getElementById("state");
+  if (app === null || stateElement === null || stateElement.textContent === null) {
+    throw new Error("The page carries no server state to hydrate.");
+  }
 
-const state = JSON.parse(stateElement.textContent);
+  const state = JSON.parse(stateElement.textContent);
 
-switch (app.dataset.page) {
-  case "HomePage":
-    void import("./pages/home-page.ts").then((module) =>
+  // Loading and evaluating a page defines its components without adopting any DOM. Only the
+  // running hydration effect below touches the tree, after the navigation morph has settled.
+  switch (app.dataset.page) {
+    case "HomePage": {
+      const [{ HomePage }] = await Promise.all([import("./pages/home-page.ts"), settled]);
       Effect.gen(function* () {
-        const props = yield* HtmlHydrate.decodeProps(module.HomePage, state);
-        const root = yield* HtmlHydrate.hydrateEffect(module.HomePage, props, app, state);
+        const props = yield* HtmlHydrate.decodeProps(HomePage, state);
+        const root = yield* HtmlHydrate.hydrateEffect(HomePage, props, app, state);
         yield* root.adopted;
         signalHydrationComplete();
         yield* Effect.never;
@@ -32,14 +35,14 @@ switch (app.dataset.page) {
         Effect.scoped,
         Effect.tapCause((cause) => Effect.sync(() => console.error("hydration failed:", cause))),
         Effect.runFork,
-      ),
-    );
-    break;
-  case "DocPage":
-    void import("./pages/doc-page.ts").then((module) =>
+      );
+      break;
+    }
+    case "DocPage": {
+      const [{ DocPage }] = await Promise.all([import("./pages/doc-page.ts"), settled]);
       Effect.gen(function* () {
-        const props = yield* HtmlHydrate.decodeProps(module.DocPage, state);
-        const root = yield* HtmlHydrate.hydrateEffect(module.DocPage, props, app, state);
+        const props = yield* HtmlHydrate.decodeProps(DocPage, state);
+        const root = yield* HtmlHydrate.hydrateEffect(DocPage, props, app, state);
         yield* root.adopted;
         signalHydrationComplete();
         yield* Effect.never;
@@ -47,14 +50,14 @@ switch (app.dataset.page) {
         Effect.scoped,
         Effect.tapCause((cause) => Effect.sync(() => console.error("hydration failed:", cause))),
         Effect.runFork,
-      ),
-    );
-    break;
-  case "AllPage":
-    void import("./pages/all-page.ts").then((module) =>
+      );
+      break;
+    }
+    case "AllPage": {
+      const [{ AllPage }] = await Promise.all([import("./pages/all-page.ts"), settled]);
       Effect.gen(function* () {
-        const props = yield* HtmlHydrate.decodeProps(module.AllPage, state);
-        const root = yield* HtmlHydrate.hydrateEffect(module.AllPage, props, app, state);
+        const props = yield* HtmlHydrate.decodeProps(AllPage, state);
+        const root = yield* HtmlHydrate.hydrateEffect(AllPage, props, app, state);
         yield* root.adopted;
         signalHydrationComplete();
         yield* Effect.never;
@@ -62,14 +65,14 @@ switch (app.dataset.page) {
         Effect.scoped,
         Effect.tapCause((cause) => Effect.sync(() => console.error("hydration failed:", cause))),
         Effect.runFork,
-      ),
-    );
-    break;
-  case "CasePage":
-    void import("./pages/case-page.ts").then((module) =>
+      );
+      break;
+    }
+    case "CasePage": {
+      const [{ CasePage }] = await Promise.all([import("./pages/case-page.ts"), settled]);
       Effect.gen(function* () {
-        const props = yield* HtmlHydrate.decodeProps(module.CasePage, state);
-        const root = yield* HtmlHydrate.hydrateEffect(module.CasePage, props, app, state);
+        const props = yield* HtmlHydrate.decodeProps(CasePage, state);
+        const root = yield* HtmlHydrate.hydrateEffect(CasePage, props, app, state);
         yield* root.adopted;
         signalHydrationComplete();
         yield* Effect.never;
@@ -77,14 +80,14 @@ switch (app.dataset.page) {
         Effect.scoped,
         Effect.tapCause((cause) => Effect.sync(() => console.error("hydration failed:", cause))),
         Effect.runFork,
-      ),
-    );
-    break;
-  case "ProductPage":
-    void import("./pages/case-page.ts").then((module) =>
+      );
+      break;
+    }
+    case "ProductPage": {
+      const [{ ProductPage }] = await Promise.all([import("./pages/case-page.ts"), settled]);
       Effect.gen(function* () {
-        const props = yield* HtmlHydrate.decodeProps(module.ProductPage, state);
-        const root = yield* HtmlHydrate.hydrateEffect(module.ProductPage, props, app, state);
+        const props = yield* HtmlHydrate.decodeProps(ProductPage, state);
+        const root = yield* HtmlHydrate.hydrateEffect(ProductPage, props, app, state);
         yield* root.adopted;
         signalHydrationComplete();
         yield* Effect.never;
@@ -92,11 +95,12 @@ switch (app.dataset.page) {
         Effect.scoped,
         Effect.tapCause((cause) => Effect.sync(() => console.error("hydration failed:", cause))),
         Effect.runFork,
-      ),
-    );
-    break;
-  case undefined:
-    throw new Error("The page does not name its component (no data-page on #app).");
-  default:
-    throw new Error(`Unknown page component: ${app.dataset.page}`);
+      );
+      break;
+    }
+    case undefined:
+      throw new Error("The page does not name its component (no data-page on #app).");
+    default:
+      throw new Error(`Unknown page component: ${app.dataset.page}`);
+  }
 }

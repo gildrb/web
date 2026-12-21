@@ -4,6 +4,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import stylexVite from "@stylexjs/unplugin/vite";
 import { defineConfig, type Plugin } from "vite-plus";
+import type { Assets } from "./src/document.ts";
 
 type Render = typeof import("./src/render.ts");
 
@@ -68,7 +69,12 @@ const site: Plugin = {
         response.end(await ogImage(css));
         return true;
       }
-      const files = await render({ script: "/src/client.ts", css, shareImage: shareImagePath });
+      const files = await render({
+        script: "/src/client.ts",
+        modulepreloads: null,
+        css,
+        shareImage: shareImagePath,
+      });
       // A stamped font or image: rewrite the URL so Vite serves the public file it copies.
       const copy = versionedCopies().get(pathname);
       if (copy) {
@@ -128,8 +134,39 @@ export default defineConfig({
       await builder.build(ssr);
       const client = await builder.build(browser);
       assert("output" in client);
-      const entry = client.output.find((chunk) => chunk.type === "chunk" && chunk.isEntry);
+      const chunks = client.output.filter((chunk) => chunk.type === "chunk");
+      const entry = chunks.find((chunk) => chunk.isEntry);
       assert(entry);
+      const byFileName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+      const chunkFor = (source: string) => {
+        const moduleId = path.resolve(source);
+        const chunk = chunks.find((each) => each.facadeModuleId === moduleId);
+        assert(chunk, `No emitted chunk for ${source}`);
+        return chunk.fileName;
+      };
+      const shared = [entry.fileName, chunkFor("src/effect-client.ts")];
+      // Follow only static edges: another page or an intent-loaded demo must stay deferred.
+      const preloadPage = (source: string): string[] => {
+        const seen = new Set<string>();
+        const visit = (fileName: string) => {
+          if (seen.has(fileName)) return;
+          const chunk = byFileName.get(fileName);
+          assert(chunk, `No emitted dependency chunk for ${fileName}`);
+          seen.add(fileName);
+          for (const dependency of chunk.imports) visit(dependency);
+        };
+        for (const fileName of shared) visit(fileName);
+        visit(chunkFor(source));
+        return [...seen].map((fileName) => `/${fileName}`);
+      };
+      const casePreloads = preloadPage("src/pages/case-page.ts");
+      const modulepreloads = {
+        HomePage: preloadPage("src/pages/home-page.ts"),
+        DocPage: preloadPage("src/pages/doc-page.ts"),
+        AllPage: preloadPage("src/pages/all-page.ts"),
+        CasePage: casePreloads,
+        ProductPage: casePreloads,
+      };
       const outDir = browser.config.build.outDir;
       const cssFile = path.join(outDir, "assets/stylex.css");
       const css = await readFile(cssFile, "utf8");
@@ -140,7 +177,12 @@ export default defineConfig({
       const shareImage = await ogImage(css);
       const shareImageUrl = stamp(shareImagePath, shareImage);
       await writeFile(path.join(outDir, shareImageUrl), shareImage);
-      const assets = { script: `/${entry.fileName}`, css, shareImage: shareImageUrl };
+      const assets: Assets = {
+        script: `/${entry.fileName}`,
+        modulepreloads,
+        css,
+        shareImage: shareImageUrl,
+      };
       await Promise.all(
         Object.entries(await render(assets)).map(async ([file, body]) => {
           await mkdir(path.dirname(path.join(outDir, file)), { recursive: true });

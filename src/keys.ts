@@ -1,4 +1,4 @@
-import { copyEmail } from "./components/email.ts";
+import { copyEmail } from "./clipboard.ts";
 
 /**
  * Desktop keys, Vim's, for those who look for them; the page shows no hints:

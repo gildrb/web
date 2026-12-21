@@ -13,6 +13,7 @@ import { onHydrationComplete } from "./hydrated.ts";
 const firstScreen = 6;
 
 const fetched = new Set<string>();
+const preloaded = new Set<string>();
 
 /** A link to another page of this site; files (`.md`, `.xml`, downloads) are left alone. */
 function pageUrl(target: EventTarget | null): URL | null {
@@ -31,6 +32,22 @@ async function loadAhead(url: URL): Promise<void> {
   const response = await fetch(url, { headers: { Accept: "text/html" } });
   if (!response.ok) return;
   const page = new DOMParser().parseFromString(await response.text(), "text/html");
+  // The destination names its emitted static graph. Warm those modules without evaluating
+  // them here, and leave this page's requests ahead of speculative navigation work.
+  for (const link of document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]')) {
+    preloaded.add(link.href);
+  }
+  for (const link of page.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"][href]')) {
+    const href = new URL(link.getAttribute("href") ?? "", response.url || url.href);
+    if (href.origin !== location.origin || preloaded.has(href.href)) continue;
+    preloaded.add(href.href);
+    const preload = document.createElement("link");
+    preload.rel = "modulepreload";
+    preload.href = href.href;
+    preload.crossOrigin = "anonymous";
+    preload.fetchPriority = "low";
+    document.head.append(preload);
+  }
   const media = [...page.querySelectorAll("main img, main video")].slice(0, firstScreen);
   for (const element of media) {
     // Same srcset and sizes in the same window: the browser picks the file the page will use.

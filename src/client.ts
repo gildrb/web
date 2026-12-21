@@ -8,18 +8,18 @@ import { enableZoom } from "./zoom.ts";
 
 enableZoom();
 loadPagesAhead();
-// After the navigation morph's trip has its frames back: hydration and the recordings'
-// autoplay start once the page has settled (`settle.ts`).
-void morphSettled().then(() => {
-  // The Effect UI pages carry their state in #state; hydrate them from their own entry, so a
-  // static-only page never loads the framework.
-  if (document.getElementById("app") !== null) {
-    import("./effect-client.ts").catch((error) =>
-      console.error("The hydration entry failed to load", error),
-    );
-  }
-  autoplayVideos();
-});
+// Fetch and evaluate the hydration modules during the navigation morph, but leave its DOM
+// alone until the trip has its frames back (`settle.ts`).
+const settled = morphSettled();
+// The Effect UI pages carry their state in #state; hydrate them from their own entry, so a
+// static-only page never loads the framework.
+if (document.getElementById("app") !== null) {
+  void import("./effect-client.ts")
+    .then(({ hydrateWhen }) => hydrateWhen(settled))
+    .catch((error) => console.error("The hydration entry failed to load", error));
+}
+// Recordings still start only once the page has settled.
+void settled.then(autoplayVideos);
 // After `enableZoom`: an enlarged artwork takes Escape first, before it can mean "go home".
 enableKeys();
 enablePreview();

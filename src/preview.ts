@@ -1,4 +1,3 @@
-import { Effect } from "effect";
 // Desktop homepage: the row under the pointer, in keyboard focus or selected with J and K
 // (`keys.ts`) shows its page's lead picture (`Previews` in home.tsx). The page carries only the
 // empty room below the table, and the pictures as data in its head; after the first paint, when
@@ -453,6 +452,7 @@ async function fill(picture: Picture): Promise<boolean> {
     case "Specimen": {
       // Split out, as the case page's component is (`case-page.ts`): the homepage loads it only
       // when the room may show it.
+      const Effect = await import("effect/Effect");
       const { BrowserHost } = await import("@effect/ui/html");
       const { Specimen } = await import("./components/curves.ts");
       const props = { fill: true, cover: true, font: data.font, running: false };

@@ -15,16 +15,6 @@ export const EmailMessage = UiSchema.TaggedEnum({
   CompletedWaitBeforeIdle: {},
 });
 
-/** Copies the address and says so through the live region; `c` anywhere does too (`keys.ts`). */
-export async function copyEmail(): Promise<boolean> {
-  const copied = await navigator.clipboard.writeText(email).then(
-    () => true,
-    () => false,
-  );
-  announce(copied ? "Email copied to clipboard" : "Email could not be copied");
-  return copied;
-}
-
 /** Copies the address; announces the outcome through the live region. */
 export class CopyEmail extends Command.Service<CopyEmail>()("email/CopyEmail", {
   success: EmailMessage,

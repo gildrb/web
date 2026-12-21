@@ -68,6 +68,8 @@ export function scriptJson(value: unknown, indent?: number): string {
 /** What the pages need from the build: the client entry, the collected CSS, the share image. */
 export type Assets = {
   script: string;
+  /** Emitted static dependencies per page; null while the dev server serves source modules. */
+  modulepreloads: Record<PageName, readonly string[]> | null;
   css: string;
   /** The link-preview image rendered at build time (`og.tsx`), stamped with its hash. */
   shareImage: string;
@@ -107,6 +109,15 @@ export function EffectDocument(options: {
     <!-- \`viewport-fit=cover\`: Safari reports its bottom bar and the notch as safe-area insets,
         which the page's margins clear. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="preload" href="${alloUrl}" as="font" type="font/woff2" crossorigin="anonymous" />
+    ${
+      mono
+        ? `<link rel="preload" href="${monoUrl}" as="font" type="font/woff2" crossorigin="anonymous" />`
+        : ""
+    }
+    ${(assets.modulepreloads?.[page] ?? [])
+      .map((href) => `<link rel="modulepreload" href="${href}" crossorigin="anonymous" />`)
+      .join("\n    ")}
     <!-- The page color first, so no frame shows the browser's white canvas (see \`themeCss\`).
         The \`theme-color\` tags follow the system scheme; the preview script swaps the favicon,
         so it comes after it. -->
@@ -120,12 +131,6 @@ export function EffectDocument(options: {
     <link rel="expect" href="#aligned" blocking="render" />
     ${rendered.head}
     ${extras}
-    <link rel="preload" href="${alloUrl}" as="font" type="font/woff2" crossorigin="anonymous" />
-    ${
-      mono
-        ? `<link rel="preload" href="${monoUrl}" as="font" type="font/woff2" crossorigin="anonymous" />`
-        : ""
-    }
     <style>${globalCss}
 ${assets.css}</style>
     <!-- The title transition listens from the head, before the page's first frame. -->
