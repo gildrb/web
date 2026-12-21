@@ -43,6 +43,28 @@ export const profiles: readonly Link[] = [
   { label: "LinkedIn", href: "https://www.linkedin.com/in/gildrb/" },
 ];
 
+/** The same Person identity in the homepage's JSON-LD and profile.json. */
+export const personSchema = {
+  "@type": "Person",
+  "@id": `${origin}/#person`,
+  name: person.name,
+  givenName: person.givenName,
+  additionalName: person.additionalName,
+  familyName: person.familyName,
+  alternateName: person.alternateNames,
+  description: person.about,
+  jobTitle: person.role,
+  worksFor: {
+    "@type": "Organization",
+    name: about.employer.label,
+    url: about.employer.href,
+  },
+  url: `${origin}/`,
+  email: `mailto:${email}`,
+  mainEntityOfPage: { "@id": `${origin}/#profile` },
+  sameAs: profiles.map(({ href }) => href),
+};
+
 /** The date as people read it: "November 13, 2018". Parsed in UTC, so the day never shifts. */
 function formatDate(date: string): string {
   return new Intl.DateTimeFormat("en-US", {

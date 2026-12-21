@@ -1,5 +1,4 @@
 import {
-  about,
   builtProducts,
   cases,
   caseWork,
@@ -8,6 +7,7 @@ import {
   origin,
   pages,
   person,
+  personSchema,
   productUrl,
   products,
   profiles,
@@ -32,8 +32,6 @@ const workList = (group: Group["$"]) =>
       return `- [${title}](${link}) (${descriptor}, ${date.slice(0, 7)}): ${description}`;
     })
     .join("\n");
-
-const sameAs = profiles.map(({ href }) => href);
 
 export const profile = {
   "@context": "https://schema.org",
@@ -62,26 +60,7 @@ export const profile = {
       isPartOf: { "@id": url("/#website") },
       mainEntity: { "@id": url("/#person") },
     },
-    {
-      "@type": "Person",
-      "@id": url("/#person"),
-      name: person.name,
-      givenName: person.givenName,
-      additionalName: person.additionalName,
-      familyName: person.familyName,
-      alternateName: person.alternateNames,
-      description: person.about,
-      jobTitle: person.role,
-      worksFor: {
-        "@type": "Organization",
-        name: about.employer.label,
-        url: about.employer.href,
-      },
-      url: url("/"),
-      email: `mailto:${email}`,
-      mainEntityOfPage: { "@id": url("/#profile") },
-      sameAs,
-    },
+    personSchema,
     ...cases.map((item) => ({
       "@type": "Article",
       "@id": url(`/${item.slug}#case-study`),

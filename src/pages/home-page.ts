@@ -6,7 +6,7 @@ import { Portfolio } from "../components/portfolio.ts";
 import { Email } from "../components/email.ts";
 import { layoutStyles, Shell, Sidebar, Main, Name } from "../views/frame.ts";
 import { Links } from "../views/links.ts";
-import { about, origin, person, profiles, shareFrame } from "../site.ts";
+import { about, origin, person, personSchema, profiles, shareFrame } from "../site.ts";
 import { media, motion, space } from "../tokens.stylex.ts";
 import { ui } from "../ui.ts";
 import { slotStyles } from "../preview-frame.ts";
@@ -55,6 +55,7 @@ export const HomePage = Html.component({
     HtmlHead.meta({ property: "profile:last_name", content: person.familyName }),
     HtmlHead.meta({ property: "profile:username", content: person.handle }),
     HtmlHead.meta({ name: "twitter:card", content: "summary_large_image" }),
+    HtmlHead.jsonLd({ "@context": "https://schema.org", ...personSchema }),
   ],
   view: (h, _model) => {
     const { more } = h.props;
