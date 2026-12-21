@@ -37,9 +37,8 @@ type Zoomed = {
   frame: Rect;
   radius: number;
   scrollY: number;
-  /** Where the page stood when the return began; null while open. */
-  returnY: number | null;
-  closing: boolean;
+  /** The return owns its starting scroll position; an open enlargement has no return to finish. */
+  motion: { kind: "open" } | { kind: "closing"; scrollY: number };
 };
 
 let zoomed: Zoomed | undefined;
@@ -140,8 +139,19 @@ function settle(state: Zoomed, pose: Pose, opacity: string) {
   state.backdrop.style.transition = `opacity ${duration}ms ${spring}`;
   Object.assign(state.copy.style, pose);
   state.backdrop.style.opacity = opacity;
+  const motion = state.motion;
+  if (motion.kind !== "closing") return;
+  const animations = [...state.copy.getAnimations(), ...state.backdrop.getAnimations()];
   // No transition starts when nothing changes or motion is reduced: finish a return right away.
-  if (state.closing && state.copy.getAnimations().length === 0) restore(state);
+  if (animations.length === 0) {
+    restore(state);
+    return;
+  }
+  // A return can animate only its crop or backdrop. Cancellation also releases its copy, unless
+  // another target has since taken ownership of it (including a close after a reopen).
+  void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+    if (state.motion === motion) restore(state);
+  });
 }
 
 /** A copy of the page's image: the file already on screen, then the sharpest one for the new size. */
@@ -156,7 +166,7 @@ function copyImage(image: HTMLImageElement, width: number): HTMLImageElement {
     sharp.srcset = image.srcset;
     sharp.decode().then(
       () => {
-        if (zoomed?.copy === copy && !zoomed.closing) copy.src = sharp.currentSrc;
+        if (zoomed?.copy === copy && zoomed.motion.kind === "open") copy.src = sharp.currentSrc;
       },
       // Undecodable: the copy keeps the file already on screen.
       () => undefined,
@@ -177,7 +187,7 @@ function copyVideo(video: HTMLVideoElement): HTMLVideoElement {
   copy.muted = true;
   copy.loop = true;
   copy.playsInline = true;
-  copy.autoplay = !reducedMotion.matches;
+  copy.autoplay = !reducedMotion.matches && !document.hidden;
   copy.currentTime = video.currentTime;
   return copy;
 }
@@ -232,9 +242,7 @@ function enlarge(button: HTMLButtonElement, over?: Zoomed): boolean {
 
   if (over) {
     over.copy.replaceWith(copy);
-    if (over.copy instanceof HTMLVideoElement) over.copy.pause();
-    over.media.style.visibility = "";
-    over.button.setAttribute("aria-expanded", "false");
+    restore(over, true);
   } else {
     document.body.append(backdrop, copy);
   }
@@ -251,14 +259,10 @@ function enlarge(button: HTMLButtonElement, over?: Zoomed): boolean {
     frame,
     radius,
     scrollY,
-    returnY: null,
-    closing: false,
+    motion: { kind: "open" },
   };
   zoomed = state;
-  copy.addEventListener("transitionend", (event: Event) => {
-    if (!(event instanceof TransitionEvent)) return;
-    if (event.propertyName === "transform" && state.closing) restore(state);
-  });
+  enableSwipe(state);
   if (over) return true;
   // Commit the starting pose, so the change below transitions from it.
   copy.getBoundingClientRect();
@@ -297,10 +301,9 @@ function step(state: Zoomed, direction: 1 | -1) {
  * carries the copy along and it lands on its artwork wherever that has gone.
  */
 function shrink() {
-  if (!zoomed || zoomed.closing) return;
+  if (!zoomed || zoomed.motion.kind === "closing") return;
   const state = zoomed;
-  state.closing = true;
-  state.returnY = scrollY;
+  state.motion = { kind: "closing", scrollY };
   // Clicks now reach the page again: the artwork itself to reopen it, or any other to open that.
   state.copy.style.pointerEvents = "none";
   state.backdrop.style.pointerEvents = "none";
@@ -315,9 +318,8 @@ function shrink() {
  * the page has scrolled, the copy no longer stands where the enlargement opens.
  */
 function reopen(state: Zoomed): boolean {
-  if (state.returnY !== scrollY) return false;
-  state.closing = false;
-  state.returnY = null;
+  if (state.motion.kind !== "closing" || state.motion.scrollY !== scrollY) return false;
+  state.motion = { kind: "open" };
   state.copy.style.pointerEvents = "";
   state.backdrop.style.pointerEvents = "";
   state.copy.style.position = "fixed";
@@ -329,19 +331,93 @@ function reopen(state: Zoomed): boolean {
 }
 
 /** Puts the page's artwork back and drops the copy; safe to call twice. */
-function restore(state: Zoomed) {
+function restore(state: Zoomed, keepBackdrop = false) {
+  if (zoomed !== state) return;
   if (state.copy instanceof HTMLVideoElement) state.copy.pause();
   state.copy.remove();
-  state.backdrop.remove();
+  if (!keepBackdrop) state.backdrop.remove();
   state.media.style.visibility = "";
   state.button.setAttribute("aria-expanded", "false");
   if (zoomed === state) zoomed = undefined;
 }
 
+/** Only a gesture that starts on the enlarged artwork may step it; the page stays native. */
+function enableSwipe(state: Zoomed) {
+  const copy: HTMLElement = state.copy;
+  let touch: { x: number; y: number; identifier: number } | undefined;
+  copy.addEventListener(
+    "touchstart",
+    (event) => {
+      const point = event.touches[0];
+      touch =
+        state.motion.kind === "open" && event.touches.length === 1 && point
+          ? { x: point.clientX, y: point.clientY, identifier: point.identifier }
+          : undefined;
+    },
+    { passive: true },
+  );
+  // Only a single-finger sideways move on the copy belongs to its swipe, not the browser.
+  // Vertical scrolling and multitouch remain native.
+  copy.addEventListener(
+    "touchmove",
+    (event) => {
+      const point = event.touches[0];
+      if (!touch) return;
+      if (
+        event.touches.length !== 1 ||
+        !point ||
+        point.identifier !== touch.identifier ||
+        zoomed !== state ||
+        state.motion.kind !== "open"
+      ) {
+        touch = undefined;
+        return;
+      }
+      if (Math.abs(point.clientX - touch.x) > Math.abs(point.clientY - touch.y)) {
+        event.preventDefault();
+      }
+    },
+    { passive: false },
+  );
+  // Not passive: a swipe that steps cancels the tap that would send the artwork back.
+  copy.addEventListener(
+    "touchend",
+    (event) => {
+      const start = touch;
+      const point = event.changedTouches[0];
+      touch = undefined;
+      if (
+        !start ||
+        !point ||
+        event.touches.length !== 0 ||
+        point.identifier !== start.identifier ||
+        zoomed !== state ||
+        state.motion.kind !== "open"
+      )
+        return;
+      const dx = point.clientX - start.x;
+      if (Math.abs(dx) < swipeDistance || Math.abs(dx) <= Math.abs(point.clientY - start.y)) return;
+      event.preventDefault();
+      step(state, dx < 0 ? 1 : -1);
+    },
+    { passive: false },
+  );
+  copy.addEventListener(
+    "touchcancel",
+    () => {
+      touch = undefined;
+    },
+    { passive: true },
+  );
+}
+
+const dismiss = () => {
+  if (zoomed) restore(zoomed);
+};
 /** Listens for artwork clicks and for everything that sends an enlarged artwork back. */
 export function enableZoom() {
   document.addEventListener("click", (event) => {
-    if (zoomed && !zoomed.closing) {
+    if (zoomed?.motion.kind === "open") {
       event.preventDefault();
       shrink();
       return;
@@ -359,9 +435,16 @@ export function enableZoom() {
   // on a touch screen, a swipe to the left or right does.
   document.addEventListener("keydown", (event) => {
     // Escape spent on an artwork is taken, so it does not also leave the page (`keys.ts`).
-    if (event.key === "Escape" && zoomed && !zoomed.closing) event.preventDefault();
+    if (event.key === "Escape" && zoomed?.motion.kind === "open") event.preventDefault();
     if (event.key === "Escape" || event.key === "Tab") shrink();
-    if (!zoomed || zoomed.closing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (
+      !zoomed ||
+      zoomed.motion.kind === "closing" ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
     const direction =
       event.key === "ArrowRight" || event.key === "l"
         ? 1
@@ -373,42 +456,31 @@ export function enableZoom() {
     step(zoomed, direction);
   });
 
-  let touch: { x: number; y: number } | undefined;
-  document.addEventListener(
-    "touchstart",
-    (event) => {
-      const point = event.touches[0];
-      touch =
-        zoomed && !zoomed.closing && event.touches.length === 1 && point
-          ? { x: point.clientX, y: point.clientY }
-          : undefined;
-    },
-    { passive: true },
-  );
-  // Not passive (a document's touch listeners are passive unless told otherwise): a sideways move
-  // is the swipe's, not the browser's (its swipe back through the history, or a sideways pan).
-  document.addEventListener(
-    "touchmove",
-    (event) => {
-      const point = event.touches[0];
-      if (!touch || !point) return;
-      if (Math.abs(point.clientX - touch.x) > Math.abs(point.clientY - touch.y)) {
-        event.preventDefault();
+  reducedMotion.addEventListener("change", () => {
+    const state = zoomed;
+    if (!state) return;
+    if (reducedMotion.matches) {
+      if (state.motion.kind === "closing") {
+        restore(state);
+        return;
       }
-    },
-    { passive: false },
-  );
-  // Not passive: a swipe that steps cancels the tap that would send the artwork back.
-  document.addEventListener("touchend", (event) => {
-    const start = touch;
-    const point = event.changedTouches[0];
-    touch = undefined;
-    if (!start || !point || !zoomed || zoomed.closing) return;
-    const dx = point.clientX - start.x;
-    if (Math.abs(dx) < swipeDistance || Math.abs(dx) <= Math.abs(point.clientY - start.y)) return;
-    event.preventDefault();
-    step(zoomed, dx < 0 ? 1 : -1);
+      settle(state, openPose(state.radius), backdropOpacity);
+    }
+    if (state.copy instanceof HTMLVideoElement) {
+      state.copy.autoplay = !reducedMotion.matches && !document.hidden;
+      if (state.copy.autoplay) {
+        void state.copy.play().catch(() => undefined);
+      } else {
+        state.copy.pause();
+      }
+    }
   });
+
+  // Do not retain an invisible playing copy or an unfinished return across a hidden/restored page.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) dismiss();
+  });
+  addEventListener("pagehide", dismiss);
 
   addEventListener(
     "scroll",
