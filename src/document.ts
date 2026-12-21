@@ -99,6 +99,7 @@ export function EffectDocument(options: {
   extras: string;
 }): string {
   const { assets, page, rendered, mono, extras } = options;
+  // Keep public contact text intact at the CDN instead of decoding it after paint.
   return `<!doctype html>
 <html lang="en" ${rendered.htmlAttributes}>
   <head>
@@ -138,7 +139,7 @@ ${assets.css}</style>
   </head>
   <body id="top" ${rendered.bodyAttributes}>
     <div class="${x(ui.srOnly)}" id="status" role="status" aria-live="polite" aria-atomic="true"></div>
-    <div id="app" data-page="${page}">${rendered.html}</div>
+    <!--email_off--><div id="app" data-page="${page}">${rendered.html}</div><!--/email_off-->
     <script type="application/json" id="state">${rendered.state}</script>
     <!-- The whole page is parsed before the first paint (see the render-blocking \`expect\`
         in <head>). -->
