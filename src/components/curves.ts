@@ -220,23 +220,58 @@ export const SpecimenMessage = UiSchema.TaggedEnum({
 });
 
 /**
- * Watches when the glyph wall is on screen, so it steps only while someone can see it. The
- * IntersectionObserver starts with the wall's presence and reports each change.
+ * Watches the glyph wall's visibility and the live motion preference, so it steps only while
+ * someone can see it and motion is allowed. One mount owns every observer and listener.
  */
 const WatchGlyphWall = Mount.makeStream("WatchGlyphWall", {}, (node: HTMLDivElement) =>
-  Stream.callback<boolean>((queue) =>
+  Stream.callback<typeof SpecimenMessage.Type>((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
+        const page = node.ownerDocument;
+        const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+        const hover = matchMedia("(hover: hover)");
+        let present = false;
+        const updatePlayback = () => {
+          Queue.offerUnsafe(
+            queue,
+            present && !page.hidden && !reduced.matches
+              ? SpecimenMessage.EnteredView()
+              : SpecimenMessage.LeftView(),
+          );
+        };
+        const choosePointedGlyph = (event: PointerEvent) => {
+          if (event.pointerType === "touch" || !hover.matches) return;
+          const cell =
+            event.target instanceof Element ? event.target.closest("[data-glyph]") : null;
+          if (
+            cell === null ||
+            !node.contains(cell) ||
+            (event.relatedTarget instanceof Node && cell.contains(event.relatedTarget))
+          ) {
+            return;
+          }
+          Queue.offerUnsafe(
+            queue,
+            SpecimenMessage.ChoseGlyph({ index: Number(cell.getAttribute("data-glyph")) }),
+          );
+        };
         const watcher = new IntersectionObserver(([entry]) => {
-          Queue.offerUnsafe(queue, entry?.isIntersecting === true);
+          present = entry?.isIntersecting === true;
+          updatePlayback();
         });
         watcher.observe(node);
-        return watcher;
+        reduced.addEventListener("change", updatePlayback);
+        page.addEventListener("visibilitychange", updatePlayback);
+        node.addEventListener("pointerover", choosePointedGlyph);
+        return () => {
+          watcher.disconnect();
+          reduced.removeEventListener("change", updatePlayback);
+          page.removeEventListener("visibilitychange", updatePlayback);
+          node.removeEventListener("pointerover", choosePointedGlyph);
+        };
       }),
-      (watcher) => Effect.sync(() => watcher.disconnect()),
+      (stop) => Effect.sync(stop),
     ),
-  ).pipe(
-    Stream.map((present) => (present ? SpecimenMessage.EnteredView() : SpecimenMessage.LeftView())),
   ),
 );
 
@@ -247,7 +282,6 @@ const WatchGlyphWall = Mount.makeStream("WatchGlyphWall", {}, (node: HTMLDivElem
  */
 const StepGlyphs = (cover: boolean, chosen: number) =>
   Subscription.make("step", [cover, chosen], ([isCover, current]) => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return Stream.never;
     const every = isCover ? jumpEvery : stepEvery;
     return Stream.fromSchedule(Schedule.spaced(every)).pipe(
       Stream.map(() =>
@@ -261,7 +295,7 @@ const StepGlyphs = (cover: boolean, chosen: number) =>
 /**
  * A CURVES specimen: all 96 glyphs on a grid of 3:4 cells, around a 4:3 showcase that draws
  * the chosen glyph on its cap height, baseline and descender, with its advance width, name and
- * code. Pointing at a cell, the arrow keys or typing a character choose a glyph. Until then
+ * code. Pointing at or tapping a cell, the arrow keys or typing a character choose a glyph. Until then
  * the specimen steps through the set by itself while it is on screen and `running`. With
  * `fill`, the panel fills the banner window of the case page; otherwise it keeps 4:3. `cover`
  * scales the panel past the window to fill it whole, cropped from the bottom (the homepage
@@ -293,7 +327,10 @@ export const SpecimenNoDeps = Html.component({
     },
     EnteredView: ($) => $.evolve({ present: true }),
     LeftView: ($) => $.evolve({ present: false }),
-    SteppedToGlyph: ($, { index }) => $.evolve({ chosen: index }),
+    SteppedToGlyph: ($, { index }) =>
+      $.model.touched || !$.model.present || !$.props.running
+        ? $.model
+        : $.evolve({ chosen: index }),
   },
   subscriptions: ({ model, props }) => [
     !model.touched && props.running && model.present && StepGlyphs(props.cover, model.chosen),
@@ -407,13 +444,14 @@ export const SpecimenNoDeps = Html.component({
               const text = character(cell);
               return h.div
                 .id(`curves-glyph-${index}`)
+                .attr("data-glyph", index.toString())
                 .attr("role", "option")
                 .attr("aria-selected", selected ? "true" : "false")
                 .attr("aria-label", `${cell.name}, ${codeOf(cell)}`)
                 .class(
                   x(ui.respond, styles.cell, cover && styles.jump, selected && styles.selected),
                 )
-                .on("mouseenter", SpecimenMessage.ChoseGlyph({ index }))
+                .on("click", SpecimenMessage.ChoseGlyph({ index }))
                 .children(
                   text === ""
                     ? cell.label === undefined
@@ -469,7 +507,7 @@ const styles = stylex.create({
     gridTemplateRows: "repeat(9, minmax(0, 1fr))",
     overflow: "hidden",
     userSelect: "none",
-    touchAction: "pan-y",
+    touchAction: "pan-y pinch-zoom",
     cursor: "default",
   },
   // The least 4:3 box that covers the window: full width, running past its bottom edge.
@@ -559,7 +597,7 @@ const styles = stylex.create({
   /** The preview's cells: the chosen one fades across as it jumps, so the eye can follow. */
   jump: {
     transitionProperty: "color, background-color",
-    transitionDuration: "450ms",
+    transitionDuration: { default: "0s", [media.motion]: "450ms" },
     transitionTimingFunction: "ease-out",
   },
   character: {

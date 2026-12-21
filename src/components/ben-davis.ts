@@ -1,6 +1,6 @@
 import { Mount, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
-import { Effect, Option, Schema, Scope, Stream } from "effect";
+import { Effect, Option, Queue, Schema, Scope, Stream } from "effect";
 import * as stylex from "@stylexjs/stylex";
 import { colors, media } from "../tokens.stylex.ts";
 import { x } from "../x.ts";
@@ -50,7 +50,6 @@ const samplesPerFrame = 2;
 /** What loading the fold left running on the stage: a draw of the fold's progress. */
 type Fold = {
   readonly draw: (progress: number) => void;
-  readonly reduced: boolean;
 };
 
 /**
@@ -114,8 +113,7 @@ const start = (
       const scale = node.clientWidth / width;
       node.style.translate = `${((width / 2 - centre) * scale).toFixed(2)}px 0`;
     };
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    return Option.some({ draw, reduced });
+    return Option.some({ draw });
   });
 
 /**
@@ -124,17 +122,23 @@ const start = (
  * `progress` compares assigned values, never accumulated ones.
  */
 const runFoldLoop = (
+  node: HTMLDivElement,
   draw: (progress: number) => void,
   hovered: { current: boolean },
 ): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
     const frames = yield* HtmlSubscription.AnimationFrames;
+    const page = node.ownerDocument;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let present = false;
+    let stopFrames: (() => void) | undefined;
     let last = frames.now();
     let clock = 0;
     // Without a pointer it rests on one end, turns, rests on the other, and turns back.
     let idleGoal = 0;
     let restUntil = restFor;
-    let progress = 0;
+    let progress = reduced.matches ? 1 : 0;
+    draw(progress);
     const tick = (now: number) => {
       const step = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -150,11 +154,39 @@ const runFoldLoop = (
         draw(progress);
       }
     };
+    const updatePlayback = () => {
+      if (reduced.matches && progress !== 1) {
+        progress = 1;
+        draw(progress);
+      }
+      const playing = present && !page.hidden && !reduced.matches;
+      if (playing && stopFrames === undefined) {
+        last = frames.now();
+        stopFrames = frames.listen(tick);
+      } else if (!playing && stopFrames !== undefined) {
+        stopFrames();
+        stopFrames = undefined;
+      }
+    };
     yield* Effect.acquireRelease(
-      Effect.sync(() => frames.listen(tick)),
-      (listen) => Effect.sync(() => listen()),
+      Effect.sync(() => {
+        const observer = new IntersectionObserver(([entry]) => {
+          present = entry?.isIntersecting === true;
+          updatePlayback();
+        });
+        observer.observe(node);
+        reduced.addEventListener("change", updatePlayback);
+        page.addEventListener("visibilitychange", updatePlayback);
+        return observer;
+      }),
+      (observer) =>
+        Effect.sync(() => {
+          observer.disconnect();
+          reduced.removeEventListener("change", updatePlayback);
+          page.removeEventListener("visibilitychange", updatePlayback);
+          stopFrames?.();
+        }),
     );
-    yield* Effect.never;
   });
 
 /**
@@ -181,9 +213,7 @@ const PlayFold = Mount.makeStream(
             ),
           );
           if (Option.isNone(started)) return Stream.never;
-          const { draw, reduced } = started.value;
-          draw(reduced ? 1 : 0);
-          if (!reduced) yield* runFoldLoop(draw, hovered).pipe(Effect.forkScoped);
+          yield* runFoldLoop(node, started.value.draw, hovered);
           return Stream.make(FoldMessage.CompletedPlayFold()).pipe(Stream.concat(Stream.never));
         }),
       ),
@@ -195,6 +225,39 @@ export const FoldMessage = UiSchema.TaggedEnum({
   LeftStage: {},
   CompletedPlayFold: {},
 });
+
+// Native pointer entry keeps touch-generated compatibility mouse events out of hover state.
+const WatchFoldPointer = Mount.makeStream("WatchFoldPointer", {}, (node: HTMLDivElement) =>
+  Stream.callback<typeof FoldMessage.Type>((queue) => {
+    const leave = () => {
+      Queue.offerUnsafe(queue, FoldMessage.LeftStage());
+    };
+    return Effect.acquireRelease(
+      Effect.sync(() => {
+        const hover = matchMedia("(hover: hover)");
+        const enter = (event: PointerEvent) => {
+          if (event.pointerType !== "touch" && hover.matches) {
+            Queue.offerUnsafe(queue, FoldMessage.EnteredStage());
+          }
+        };
+        const capabilityChanged = () => {
+          if (!hover.matches) leave();
+        };
+        node.addEventListener("pointerenter", enter);
+        node.addEventListener("pointerleave", leave);
+        node.addEventListener("pointercancel", leave);
+        hover.addEventListener("change", capabilityChanged);
+        return () => {
+          node.removeEventListener("pointerenter", enter);
+          node.removeEventListener("pointerleave", leave);
+          node.removeEventListener("pointercancel", leave);
+          hover.removeEventListener("change", capabilityChanged);
+        };
+      }),
+      (stop) => Effect.sync(stop),
+    );
+  }),
+);
 
 /**
  * The davis7.sh header animation, large: the name "Ben Davis" folds into the db mark. Hovering the
@@ -223,8 +286,7 @@ export const FoldNoDeps = Html.component({
     const { fill, player, animation } = h.props;
     return h.div
       .class(x(styles.stage, fill && styles.fill))
-      .on("mouseenter", FoldMessage.EnteredStage())
-      .on("mouseleave", FoldMessage.LeftStage())
+      .onMount(WatchFoldPointer())
       .children(
         h.div
           .attr("role", "img")
