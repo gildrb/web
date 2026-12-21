@@ -119,6 +119,18 @@ function enable(): void {
 
   /** Pending close while nothing is lit (`linger`); 0 when none. */
   let closing = 0;
+  let pageActive = true;
+
+  const syncMotion = () => {
+    if (!current) return;
+    const running =
+      pageActive &&
+      fits &&
+      !document.hidden &&
+      !reducedMotion.matches &&
+      (showing || holder(current).getAnimations().length > 0);
+    current.animate?.(running);
+  };
 
   const show = (shown: boolean) => {
     showing = shown;
@@ -129,16 +141,21 @@ function enable(): void {
       root.style.setProperty("--preview-slot", `${inSlot ? open : 0}px`);
     }
     slotFrame.toggleAttribute("data-shown", inSlot);
-    if (shown) current?.animate?.(true);
+    syncMotion();
   };
 
   const update = () => {
+    // Hidden frames do not transition, so neither linger nor transitionend can stop their work.
+    if (!fits) {
+      window.clearTimeout(closing);
+      closing = 0;
+      show(false);
+      return;
+    }
     // The keys' selection first: a resting pointer does not take the table back (`keys.ts`).
-    const row = desktop.matches
-      ? (list.querySelector("a[href][data-selected]") ?? hovered ?? focused)
-      : null;
+    const row = list.querySelector("a[href][data-selected]") ?? hovered ?? focused;
     const picture = pictures.get(row?.getAttribute("href") ?? "");
-    const shown = picture !== undefined && fits && ready.has(picture);
+    const shown = picture !== undefined && ready.has(picture);
     // Nothing lit: the picture stays a moment, so a pointer that slips off and comes back finds
     // it still there. Another row lit switches at once.
     if (!shown && showing) {
@@ -166,11 +183,21 @@ function enable(): void {
   };
 
   // A moving picture runs while it shows and stops once its fade or the slot's close has ended.
-  const settle = () => {
-    if (!showing) current?.animate?.(false);
-  };
-  area.addEventListener("transitionend", settle);
-  slotFrame.addEventListener("transitionend", settle);
+  area.addEventListener("transitionend", syncMotion);
+  area.addEventListener("transitioncancel", syncMotion);
+  slotFrame.addEventListener("transitionend", syncMotion);
+  slotFrame.addEventListener("transitioncancel", syncMotion);
+  document.addEventListener("visibilitychange", syncMotion);
+  reducedMotion.addEventListener("change", syncMotion);
+  window.addEventListener("pagehide", () => {
+    pageActive = false;
+    syncMotion();
+  });
+  window.addEventListener("pageshow", () => {
+    pageActive = true;
+    load();
+    place();
+  });
 
   list.addEventListener("pointerover", (event) => {
     if (event.pointerType === "touch" || !hover.matches) return;
@@ -207,7 +234,7 @@ function enable(): void {
       const box = document.createElement("div");
       box.className = stylex.props(styles.preview).className ?? "";
       // The picture a page's title takes along when the row opens (`morph.ts`).
-      box.dataset.morphImage = "";
+      box.dataset.morphImage = item.href;
       // Decoration only: nothing in it takes focus or the pointer.
       box.inert = true;
       const link = [...list.querySelectorAll("a[href]")].find(
@@ -405,10 +432,20 @@ async function fill(picture: Picture): Promise<boolean> {
       video.preload = "auto";
       video.src = data.src;
       box.append(video);
+      let playing: Promise<void> | undefined;
+      const settled = () => {
+        if (playing === undefined) video.pause();
+      };
       picture.animate = (on) => {
+        if (!on) {
+          playing = undefined;
+          video.pause();
+          return;
+        }
+        if (playing !== undefined) return;
         // Browsers may refuse to play (data saver, low power); the poster then simply stays.
-        if (on && !reducedMotion.matches) video.play().catch(() => video.pause());
-        else video.pause();
+        playing = video.play();
+        void playing.then(settled, settled);
       };
       return ready;
     }
@@ -417,13 +454,20 @@ async function fill(picture: Picture): Promise<boolean> {
       // when the room may show it.
       const { BrowserHost } = await import("@effect/ui/html");
       const { Specimen } = await import("./components/curves.ts");
-      const props = { fill: true, cover: true, font: data.font, running: true };
+      const props = { fill: true, cover: true, font: data.font, running: false };
+      let running = false;
+      let mounted: Picture["animate"] = null;
+      picture.animate = (on) => {
+        running = on;
+        mounted?.(on);
+      };
       void Effect.gen(function* () {
         const root = yield* BrowserHost.mountEffect(Specimen, props, box, { key: "preview" });
         // It steps through its glyphs only while it shows (`running`).
-        picture.animate = (on) => {
+        mounted = (on) => {
           root.setProps({ ...props, running: on });
         };
+        mounted(running);
         yield* Effect.never;
       }).pipe(Effect.scoped, Effect.runFork);
       return document.fonts.load('1em "CURVES"').then(
@@ -481,10 +525,12 @@ async function fill(picture: Picture): Promise<boolean> {
         const gone = (event: TransitionEvent) => {
           if (event.propertyName !== "opacity") return;
           outgoing.removeEventListener("transitionend", gone);
+          outgoing.removeEventListener("transitioncancel", gone);
           outgoing.remove();
           pool.push(outgoing);
         };
         outgoing.addEventListener("transitionend", gone);
+        outgoing.addEventListener("transitioncancel", gone);
       };
 
       // 0 while still. Lit again while running, it keeps its beat: every pointer move over the row
@@ -494,7 +540,7 @@ async function fill(picture: Picture): Promise<boolean> {
         if (!on) {
           window.clearInterval(timer);
           timer = 0;
-        } else if (timer === 0 && !reducedMotion.matches) {
+        } else if (timer === 0) {
           timer = window.setInterval(swap, wall.swapEvery);
         }
       };

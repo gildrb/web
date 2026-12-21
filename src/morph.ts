@@ -15,7 +15,8 @@ import { colors, space } from "./tokens.stylex.ts";
  */
 
 /** A page's lead picture, the end of the trip its homepage preview makes. */
-export const leadSelector = "figure[data-lead] :is(img, video, [data-island] > *)";
+export const leadSelector =
+  "figure[data-lead] > :not(figcaption, [data-zoom]), figure[data-lead] > [data-zoom] > :is(img, video)";
 
 const morph = {
   key: "gildrb:morph",
@@ -68,6 +69,7 @@ const travelCss = (title: string, image: string) => [
  */
 export const morphCss = [
   "@view-transition{navigation:auto}",
+  "@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}",
   ...pageCss(":root[data-morph]"),
   ...travelCss("page-title", "page-image"),
   // A live preview lands in an empty frame: the picture shrinks into it and dissolves on arrival.
@@ -88,7 +90,6 @@ export const morphCss = [
  */
 export const staticMorphCss = [
   `:root{--morph-duration:${morph.grow}ms;--morph-easing:${morph.easing};--morph-fade:${morph.fade}ms;--morph-fade-easing:${morph.fadeEasing};--morph-delay:${morph.delay}ms;--morph-image:${morph.image}ms}`,
-  "@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}",
   ...pageCss(":root"),
   ...travelCss("*.page-title", "*.page-image"),
 ].join("\n");
@@ -171,6 +172,7 @@ function morphTransitions(
   const pageTitle = () => shown('[data-morph="page"]');
   const lead = () => shown(config.lead);
   const clear = () => {
+    const running = root.dataset.morph !== undefined;
     delete root.dataset.morph;
     delete root.dataset.morphLand;
     for (const property of properties) root.style.removeProperty(property);
@@ -179,7 +181,33 @@ function morphTransitions(
     )) {
       element.style.viewTransitionName = "";
     }
+    // Every exit releases the work waiting in `settle.ts`, including interrupted navigation.
+    if (running) root.dispatchEvent(new CustomEvent("morphdone"));
   };
+  let active: { transition: ViewTransition; done: (animate: boolean) => void } | null = null;
+  let removeLanding: (() => void) | null = null;
+  const stop = () => {
+    const previous = active;
+    active = null;
+    if (previous) previous.done(false);
+    removeLanding?.();
+  };
+  const track = (transition: ViewTransition, done: (animate: boolean) => void) => {
+    const trip = { transition, done };
+    active = trip;
+    const finish = () => {
+      // A cached document can receive an old completion after a new trip has started.
+      if (active !== trip) return;
+      active = null;
+      done(true);
+    };
+    void transition.finished.then(finish, finish);
+  };
+  reduced.addEventListener("change", () => {
+    if (!reduced.matches) return;
+    active?.transition.skipTransition();
+    stop();
+  });
 
   // Leaving: name the clicked row's title and preview, or the page's own on the way home.
   let clicked: HTMLAnchorElement | null = null;
@@ -193,29 +221,37 @@ function morphTransitions(
     },
     { capture: true },
   );
-  addEventListener("pagehide", clear);
+  addEventListener("pagehide", stop);
   addEventListener("pageswap", (event) => {
-    const link = clicked;
+    const clickedLink = clicked;
     clicked = null;
+    stop();
     const transition = event.viewTransition;
-    if (transition === null) return;
+    if (!transition) return;
     const destination = event.activation?.entry.url;
     if (destination === undefined || destination === null || reduced.matches) {
       transition.skipTransition();
       return;
     }
-    void transition.finished.then(clear, clear);
     const to = path(destination);
+    // Back/Forward has no click; the destination still identifies its homepage row.
+    const link =
+      clickedLink && path(clickedLink.href) === to
+        ? clickedLink
+        : ([...document.querySelectorAll<HTMLAnchorElement>("[data-portfolio] a[href]")].find(
+            (candidate) => path(candidate.href) === to,
+          ) ?? null);
     const row = link?.querySelector<HTMLElement>('[data-morph="row"]');
     let from: HTMLElement | null;
     let image: HTMLElement | null;
     let project: string | null = null;
+    let listTop: number | null = null;
     if (link && row && path(link.href) === to) {
       // Only the homepage table's titles travel. The next projects at a page's foot are a
       // screen or more from where the next page's title stands: the page fades over instead.
       const home = link.closest("[data-portfolio]") !== null;
       if (home) {
-        sessionStorage.setItem(`${config.key}:list`, String(scroller(row)?.scrollTop ?? 0));
+        listTop = scroller(row)?.scrollTop ?? 0;
       }
       from = home && onScreen(row) ? row : null;
       image = home
@@ -223,6 +259,8 @@ function morphTransitions(
             ":is([data-previews], [data-slot-frame])[data-shown] [data-morph-image][data-current]",
           )
         : null;
+      // A touch or quick click can leave another row's preview lingering in the shared frame.
+      if (image && path(image.getAttribute("data-morph-image") ?? "") !== to) image = null;
     } else if (to === "/" && document.querySelector('[data-morph="page"]') !== null) {
       // Scrolled past the title, the homepage fades over instead, picture and all.
       from = pageTitle();
@@ -232,18 +270,26 @@ function morphTransitions(
       transition.skipTransition();
       return;
     }
+    try {
+      if (listTop !== null) sessionStorage.setItem(`${config.key}:list`, String(listTop));
+      sessionStorage.setItem(
+        config.key,
+        JSON.stringify({
+          to,
+          at: Date.now(),
+          from: from?.getBoundingClientRect() ?? null,
+          image: image !== null,
+          project,
+        }),
+      );
+    } catch {
+      // Without a handoff note the next document cannot pair these snapshots.
+      transition.skipTransition();
+      return;
+    }
     if (from) from.style.viewTransitionName = "page-title";
     if (image) image.style.viewTransitionName = "page-image";
-    sessionStorage.setItem(
-      config.key,
-      JSON.stringify({
-        to,
-        at: Date.now(),
-        from: from?.getBoundingClientRect() ?? null,
-        image: image !== null,
-        project,
-      }),
-    );
+    track(transition, clear);
   });
 
   // The spacer under Projects (`preview.ts`) when a project's picture landed in it; it closes,
@@ -333,6 +379,7 @@ function morphTransitions(
 
   // Arriving, before the first frame: name this page's ends of the trip.
   addEventListener("pagereveal", (event) => {
+    stop();
     let note: unknown = null;
     try {
       note = JSON.parse(sessionStorage.getItem(config.key) ?? "null");
@@ -341,7 +388,11 @@ function morphTransitions(
       note = null;
     }
     const transition = event.viewTransition;
-    if (transition === null) return;
+    if (!transition) return;
+    if (reduced.matches) {
+      transition.skipTransition();
+      return;
+    }
     if (
       typeof note !== "object" ||
       note === null ||
@@ -382,7 +433,13 @@ function morphTransitions(
       // The list as it was left, so the row is where the reader last saw it. Pages reached from
       // a page's foot have a row elsewhere in the list: it is brought to the list's middle.
       const list = scroller(own);
-      const top = Number(sessionStorage.getItem(`${config.key}:list`));
+      let saved: string | null = null;
+      try {
+        saved = sessionStorage.getItem(`${config.key}:list`);
+      } catch {
+        // Keep the browser's restored position when storage is unavailable.
+      }
+      const top = saved === null ? NaN : Number(saved);
       if (list && Number.isFinite(top)) list.scrollTop = top;
       if (list && !onScreen(own)) {
         const clip = list.getBoundingClientRect();
@@ -430,25 +487,44 @@ function morphTransitions(
     root.style.setProperty("--morph-fade-easing", config.fadeEasing);
     root.style.setProperty("--morph-delay", `${delay}ms`);
     root.style.setProperty("--morph-image", `${Math.min(config.image, duration)}ms`);
-    const done = () => {
+    const done = (animate: boolean) => {
       clear();
       // The page's own work (islands, recordings) waited out the trip (`settle.ts`); it starts now.
-      root.dispatchEvent(new CustomEvent("morphdone"));
       // The picture is back in its frame; it leaves as a preview does when no row is lit.
       if (opened) {
         const spacer = opened;
         opened = null;
-        spacer.style.transition = "";
+        if (animate) spacer.style.transition = "";
         // Commits the open spacer before it closes over its own transition.
         void spacer.offsetWidth;
         root.style.setProperty("--preview-slot", "0px");
+        if (!animate) {
+          void spacer.offsetWidth;
+          spacer.style.transition = "";
+        }
       }
       if (!landed) return;
       const picture = landed;
-      picture.addEventListener("transitionend", () => picture.remove(), { once: true });
+      picture.style.viewTransitionName = "";
+      if (!animate) {
+        picture.remove();
+        return;
+      }
+      const remove = () => {
+        window.clearTimeout(timeout);
+        picture.removeEventListener("transitionend", remove);
+        picture.removeEventListener("transitioncancel", remove);
+        picture.remove();
+        if (removeLanding === remove) removeLanding = null;
+      };
+      // No transition event arrives when the fade never starts or CSS disables it.
+      const timeout = window.setTimeout(remove, config.settle + 50);
+      removeLanding = remove;
+      picture.addEventListener("transitionend", remove);
+      picture.addEventListener("transitioncancel", remove);
       picture.style.opacity = "0";
     };
-    void transition.finished.then(done, done);
+    track(transition, done);
   });
 }
 
