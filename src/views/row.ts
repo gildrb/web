@@ -105,7 +105,6 @@ const rowStyles = stylex.create({
     outlineOffset: space.focusOffset,
     borderRadius: { default: null, ":focus-visible": `calc(${space.radius} / 2)` },
   },
-  leaves: { marginInlineStart: "0.15em", fontWeight: typeScale.textWeight },
   // A hairline drawn inside the row, so it never adds to the row's height.
   divided: { boxShadow: `inset 0 1px ${colors.hairline}` },
   next: {
@@ -200,11 +199,5 @@ function title<M>(home: boolean, h: Html.H<M>, id: string, project: RowData) {
     .id(`${id}-title`)
     .attr("data-morph", "row")
     .attrs(untranslated)
-    .children(
-      project.title,
-      // A row that leaves gildrb.com says so before the click: Inter's own arrow, in the
-      // title's colour.
-      project.href.startsWith("https://") &&
-        h.span.class(x(styles.leaves)).attr("aria-hidden", "true").children("↗"),
-    );
+    .children(project.title);
 }

@@ -395,9 +395,8 @@ const externals: readonly External[] = [
 ];
 
 /**
- * A homepage row. Titles read alike wherever they lead; an arrow marks one that leaves
- * gildrb.com (`row.tsx`). `slug`: its page's `src/content/<slug>.md`, where it has one here;
- * null for projects that live elsewhere.
+ * A homepage row. Titles read alike wherever they lead. `slug`: its page's
+ * `src/content/<slug>.md`, where it has one here; null for projects that live elsewhere.
  */
 export type Project = Row & { href: string; slug: string | null };
 
