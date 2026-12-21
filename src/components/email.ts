@@ -84,14 +84,15 @@ export const EmailNoDeps = Html.component({
           model.state === "failed" && styles.failed,
         ),
       )
-      .attrs({ type: "button", "aria-label": `Copy ${email}` })
+      .attrs({ type: "button", "aria-label": `Copy ${email}`, "data-email": email })
       .on("click", EmailMessage.ClickedCopy())
       .children(
-        model.state === "idle"
-          ? h.span.attr("data-nosnippet", "").children(email)
-          : model.state === "copied"
-            ? "Copied"
-            : "Copy failed",
+        h.span
+          .class(x(styles.label))
+          .attr("data-nosnippet", "")
+          .children(
+            model.state === "idle" ? email : model.state === "copied" ? "Copied" : "Copy failed",
+          ),
       ),
 });
 
@@ -103,11 +104,19 @@ export const Email = EmailNoDeps.pipe(
 
 const styles = stylex.create({
   email: {
+    display: "inline-grid",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+    // Keep neighboring links still while the copy result replaces the address.
+    content: { default: null, "::before": "attr(data-email)" },
+    gridArea: { default: null, "::before": "1 / 1" },
+    visibility: { default: null, "::before": "hidden" },
     lineHeight: space.linkLineHeight,
     paddingBlock: `calc(${space.linkGap} / 2)`,
     marginBlock: `calc(${space.linkGap} / -2)`,
     // An address is lowercase: its @ keeps the default form, not the capitals' one.
     fontFeatureSettings: fontFeatures.prose,
   },
+  label: { gridArea: "1 / 1" },
   failed: { color: colors.secondary },
 });

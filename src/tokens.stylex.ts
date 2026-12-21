@@ -294,6 +294,8 @@ export const space = stylex.defineVars({
    * About to the table, Projects to Work, Contact to Links: every baseline stays on one grid.
    */
   groupGap: "calc(2rem + 2rem - 1.5rem)",
+  /** Phones: the gap between sections' content line boxes, including adjacent row padding. */
+  mobileGroupGap: "32px",
   /** Below the project table on desktop: one sidebar pitch. */
   textMediaGap: "32px",
   linkLineHeight: { default: "24px", "@media (min-width: 768px)": "1.5rem" },
@@ -303,8 +305,8 @@ export const space = stylex.defineVars({
    */
   sidebarBaselinePitch: "2rem",
   /**
-   * The smallest thing a finger should have to hit, on the 8px grid: six units. On phones every
-   * table row and group label is exactly this tall, so phone lines stay on the grid too.
+   * Standalone touch controls use six units on the 8px grid. Section labels are not controls;
+   * their spacing follows the content rhythm rather than this target size.
    */
   touchTarget: "48px",
   /** Pads a phone line (24px) out to a touch target. */

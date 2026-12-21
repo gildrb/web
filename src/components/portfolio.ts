@@ -93,25 +93,27 @@ const styles = stylex.create({
     gridColumn: "1 / -1",
   },
   /**
-   * A group's label with a hairline drawn inside, so it adds no height. Desktop: 32px, so
-   * Contact still sits on it. Phones: one touch target.
+   * A group's label with a hairline drawn inside, so it adds no height. Desktop: aligned with
+   * Contact. Phones: one text line and a list gap; the label is not a touch control.
    */
   label: {
     gridColumn: "1 / -1",
     margin: 0,
-    paddingBlock: { default: space.touchInset, [media.desktop]: `0 ${space.portfolioRowPadding}` },
+    paddingBlock: {
+      default: `0 ${space.linkGap}`,
+      [media.desktop]: `0 ${space.portfolioRowPadding}`,
+    },
     color: colors.accent,
     fontWeight: "inherit",
     boxShadow: `inset 0 -1px ${colors.hairline}`,
   },
   /**
-   * A later label stands one empty line below the last row. Desktop: `groupGap` less the row
-   * padding already there. Phones: its baseline 64px below the last row's; the touch insets
-   * count toward that distance.
+   * A later label stands one section gap below the last row's text. Subtract the row's bottom
+   * padding so the two elements share, rather than duplicate, that gap.
    */
   laterLabel: {
     paddingTop: {
-      default: `calc(8 * ${space.unit} - ${space.linkLineHeight} - ${space.touchInset})`,
+      default: `calc(${space.mobileGroupGap} - ${space.unit})`,
       [media.desktop]: `calc(${space.groupGap} - ${space.portfolioRowPadding})`,
     },
   },

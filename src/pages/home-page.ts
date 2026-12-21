@@ -89,7 +89,7 @@ const styles = stylex.create({
   summary: {
     maxWidth: space.contentColumn,
     gridRow: { default: null, [media.desktop]: 1 },
-    marginBottom: space.groupGap,
+    marginBottom: { default: space.groupGap, [media.mobile]: space.mobileGroupGap },
     textWrap: "balance",
   },
   employer: { color: "inherit" },

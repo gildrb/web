@@ -32,18 +32,21 @@ export const Links = <M>(h: Html.H<M>, place: Place, email: View.Content<M>) => 
         .class(x(styles.linkGroup))
         .children(
           h.p
-            .class(x(ui.label, styles.label))
+            .class(x(ui.label, styles.label, styles.reflowCell))
             .children(h.span.attr("data-nosnippet", "").children("Contact")),
-          email,
-          ...contacts.map((item) => link(item, false)),
+          h.div
+            .class(x(styles.groupLinks, styles.reflowCell))
+            .children(email, ...contacts.map((item) => link(item, false))),
         ),
       h.div
         .class(x(styles.linkGroup))
         .children(
           h.p
-            .class(x(ui.label, styles.label, styles.profileLabel))
+            .class(x(ui.label, styles.label, styles.profileLabel, styles.reflowCell))
             .children(h.span.attr("data-nosnippet", "").children("Links")),
-          ...profiles.map((item) => link(item, true)),
+          h.div
+            .class(x(styles.groupLinks, styles.reflowCell))
+            .children(...profiles.map((item) => link(item, true))),
         ),
       h.p
         .class(
@@ -73,36 +76,68 @@ function placeStyle(place: Place): Style {
 
 const linksStyles = stylex.create({
   links: {
-    display: "flex",
+    display: { default: "flex", [media.mobile]: "grid" },
     flexDirection: "column",
     rowGap: space.linkGap,
     gridColumn: { default: null, [media.mobile]: "1 / -1" },
+    gridTemplateColumns: { default: null, [media.mobile]: "max-content minmax(0, 1fr)" },
+    columnGap: { default: null, [media.mobile]: space.tableGap },
+    alignItems: { default: null, [media.mobile]: "start" },
+    containerType: { default: null, [media.mobile]: "inline-size" },
+    containerName: { default: null, [media.mobile]: "footer-links" },
   },
-  /** Phones: after the page's content, one empty line below it; the signature follows. */
+  /** Phones: one section gap after the page's content; the signature follows. */
   page: {
     order: { default: null, [media.mobile]: 6 },
-    marginTop: { default: null, [media.mobile]: space.groupGap },
+    marginTop: { default: null, [media.mobile]: space.mobileGroupGap },
   },
   home: {
     // Desktop: beside the table, so Projects stands on Contact's line.
     gridColumn: { default: null, [media.desktop]: 1 },
     gridRow: { default: null, [media.desktop]: 2 },
     alignSelf: { default: null, [media.desktop]: "start" },
-    marginTop: { default: null, [media.mobile]: space.groupGap },
+    // Archive's bottom padding already contributes one unit to the phone section gap.
+    marginTop: {
+      default: null,
+      [media.mobile]: `calc(${space.mobileGroupGap} - ${space.unit})`,
+    },
   },
   /** One regular list rhythm at every width, with Contact before Links. */
   linkGroup: { display: "contents" },
+  /** Phones pair each label with wrapping links; desktop keeps the original single column. */
+  groupLinks: {
+    display: { default: "contents", [media.mobile]: "flex" },
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    minWidth: 0,
+    columnGap: space.tableGap,
+    rowGap: space.linkGap,
+  },
+  /** Enlarged text gets the full row before an unbroken control outgrows its label rail. */
+  reflowCell: {
+    gridColumn: {
+      default: null,
+      "@container footer-links (max-width: 18em)": "1 / -1",
+    },
+  },
   label: { width: "fit-content" },
-  profileLabel: { marginTop: space.sidebarBaselinePitch },
-  /** Under the profile links, a label's pitch below. */
+  profileLabel: { marginTop: { default: space.sidebarBaselinePitch, [media.mobile]: 0 } },
+  /** Desktop keeps its label pitch; phones include the list gap in one section gap. */
   sidebarSignature: {
-    marginTop: space.sidebarBaselinePitch,
+    marginTop: {
+      default: space.sidebarBaselinePitch,
+      [media.mobile]: `calc(${space.mobileGroupGap} - ${space.linkGap})`,
+    },
     whiteSpace: "nowrap",
+    gridColumn: { default: null, [media.mobile]: "1 / -1" },
   },
   pageSignature: { display: { default: "block", [media.mobile]: "none" } },
   link: {
+    minWidth: space.linkLineHeight,
     paddingBlock: `calc(${space.linkGap} / 2)`,
     marginBlock: `calc(${space.linkGap} / -2)`,
+    whiteSpace: { default: null, [media.mobile]: "nowrap" },
+    flexShrink: { default: null, [media.mobile]: 0 },
   },
 });
 
