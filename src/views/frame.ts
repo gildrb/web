@@ -111,20 +111,16 @@ export const layoutStyles = stylex.create({
     display: { default: "flex", [media.mobile]: "contents" },
     flexDirection: "column",
   },
-  /** Homepage desktop: content shares three subgrid rows (introduction, table, previews). */
-  homeColumn: {
+  /** Only the name row belongs to the homepage sidebar; links share the table's row below. */
+  homeSidebar: {
     position: { default: null, [media.desktop]: "static" },
     display: { default: null, [media.desktop]: "grid", [media.mobile]: "contents" },
-    gridRow: { default: null, [media.desktop]: "1 / 4" },
+    gridColumn: { default: null, [media.desktop]: 1 },
+    gridRow: { default: null, [media.desktop]: 1 },
     gridTemplateRows: { default: null, [media.desktop]: "subgrid" },
     height: { default: null, [media.desktop]: "auto" },
     minHeight: { default: null, [media.desktop]: 0 },
     padding: { default: null, [media.desktop]: 0 },
-  },
-  /** Only the name row belongs to the homepage sidebar; the links are a sibling below. */
-  homeSidebar: {
-    gridColumn: { default: null, [media.desktop]: 1 },
-    gridRow: { default: null, [media.desktop]: 1 },
   },
   content: {
     minWidth: 0,
@@ -150,7 +146,7 @@ export const layoutStyles = stylex.create({
     backgroundColor: colors.bg,
     clipPath: { default: "inset(50%)", ":focus-visible": "none" },
   },
-  homeContent: { gridColumn: { default: null, [media.desktop]: 2 } },
+  homeContent: { display: "contents" },
   /** Case pages' text: `ui.text`, so it follows the reader's font size from tablets up. The
    *  page's name (`case.tsx`) opens it at the page's inset, on the name's row. */
   caseContent: { minHeight: "100vh" },
@@ -205,11 +201,12 @@ export const layoutStyles = stylex.create({
     display: { default: "none", [media.mobile]: "block" },
     color: colors.primary,
   },
-  /** Phones: last in an inner page's flow. Desktop keeps the signature in `Links`. */
+  /** Phones: last in the page's flow. Desktop keeps the signature in `Links`. */
   signature: {
     display: { default: "block", [media.desktop]: "none" },
 
     order: { default: null, [media.mobile]: 6 },
+    // On the homepage, Archive's bottom padding completes the 32px section gap.
     paddingTop: space.sectionGap,
     paddingBottom: space.touchInset,
     marginTop: { default: null, [media.mobile]: "auto" },
@@ -244,7 +241,7 @@ export const Shell = <M>(h: Html.H<M>, home: boolean, children: View.Children<M,
 /** The sidebar: the skip link, the name, and where people find Gil (`Links`). */
 export const Sidebar = <M>(h: Html.H<M>, home: boolean, label: Record<string, string>) =>
   h.aside
-    .class(x(layoutStyles.sidebar, home && [layoutStyles.homeColumn, layoutStyles.homeSidebar]))
+    .class(x(layoutStyles.sidebar, home && layoutStyles.homeSidebar))
     .attrs(label)
     .children(
       h.a
@@ -253,28 +250,23 @@ export const Sidebar = <M>(h: Html.H<M>, home: boolean, label: Record<string, st
         .children(h.span.attr("data-nosnippet", "").children("Skip to content")),
     );
 
-/** The content column: the skip link's target, the page, and the phone signature. */
+/** The main landmark: the skip link's target, the page, and the phone signature. */
 export const Main = <M>(h: Html.H<M>, home: boolean, children: View.Children<M, never>) =>
   h.main
     .class(
       x(
-        layoutStyles.content,
-        home
-          ? [layoutStyles.homeColumn, layoutStyles.homeContent]
-          : [ui.text, layoutStyles.caseContent],
+        home ? layoutStyles.homeContent : [layoutStyles.content, ui.text, layoutStyles.caseContent],
       ),
     )
     .children(
-      // The skip link's target. `<main>` itself cannot take focus on phones, where it is
-      // `display: contents`; this marker can, and being out of flow it takes no grid cell.
+      // The skip link's target. `<main>` cannot take focus where it is `display: contents`;
+      // this marker can, and being out of flow it takes no grid cell.
       h.span.class(x(layoutStyles.skipTarget)).attrs({ id: "content", tabindex: "-1" }),
       children,
-      // Inner pages keep their phone signature after the content and navigation.
-      // The homepage's single navigation owns its signature at every width.
-      !home && phoneSignature(h),
+      phoneSignature(h),
     );
 
-/** The phone signature, at the foot of an inner page. */
+/** The phone signature, at the foot of the page. */
 const phoneSignature = <M>(h: Html.H<M>) =>
   h.p.class(x(ui.label, layoutStyles.signature)).children(signature);
 

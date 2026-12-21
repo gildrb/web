@@ -13,7 +13,7 @@ type Place = "Page" | "Home";
 const leadingProfiles = profiles.slice(0, -2);
 const trailingProfiles = profiles.slice(-2);
 
-/** Contact, then profile links. The homepage also keeps its signature here on phones. */
+/** Contact, then profile links, with the desktop signature below. */
 export const Links = <M>(h: Html.H<M>, place: Place, email: View.Content<M>) => {
   const link = (item: Link, me: boolean) =>
     h.a
@@ -50,15 +50,7 @@ export const Links = <M>(h: Html.H<M>, place: Place, email: View.Content<M>) => 
             .children(...trailingProfiles.map((item) => link(item, true))),
         ),
       h.p
-        .class(
-          x(
-            ui.label,
-            styles.label,
-            styles.sectionStart,
-            styles.sidebarSignature,
-            place === "Page" && styles.pageSignature,
-          ),
-        )
+        .class(x(ui.label, styles.label, styles.sectionStart, styles.sidebarSignature))
         .children(signature),
     );
 };
@@ -93,11 +85,7 @@ const linksStyles = stylex.create({
     gridColumn: { default: null, [media.desktop]: 1 },
     gridRow: { default: null, [media.desktop]: 2 },
     alignSelf: { default: null, [media.desktop]: "start" },
-    // Archive's bottom padding already contributes one unit to the phone section gap.
-    marginTop: {
-      default: null,
-      [media.mobile]: `calc(${space.mobileGroupGap} - ${space.unit})`,
-    },
+    marginBottom: { default: null, [media.mobile]: space.mobileGroupGap },
   },
   /** Phones wrap links below full-width labels; desktop keeps the original single column. */
   groupLinks: {
@@ -122,9 +110,9 @@ const linksStyles = stylex.create({
     },
   },
   sidebarSignature: {
+    display: { default: "block", [media.mobile]: "none" },
     whiteSpace: "nowrap",
   },
-  pageSignature: { display: { default: "block", [media.mobile]: "none" } },
   link: {
     minWidth: space.linkLineHeight,
     paddingBlock: `calc(${space.linkGap} / 2)`,

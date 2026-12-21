@@ -70,6 +70,7 @@ export const HomePage = Html.component({
             .children(about.employer.label),
           `. ${about.interests}`,
         ),
+        Links(h, "Home", Email(h, { key: "email" })),
         // Works the table does not lead to: archive-only ones and those of unlisted cases.
         Portfolio(h, more),
         h.div
@@ -80,15 +81,15 @@ export const HomePage = Html.component({
           .attrs({ "aria-hidden": "true", "data-previews": "" })
           .children(h.div.attrs({ "data-preview-still": "" })),
       ]),
-      Links(h, "Home", Email(h, { key: "email" })),
     ]);
   },
 });
 
 const styles = stylex.create({
-  /** The introduction shares the name's desktop row and precedes the table on phones. */
+  /** The introduction shares the name's desktop row and precedes navigation on phones. */
   summary: {
     maxWidth: space.contentColumn,
+    gridColumn: { default: null, [media.desktop]: 2 },
     gridRow: { default: null, [media.desktop]: 1 },
     marginBottom: { default: space.groupGap, [media.mobile]: space.mobileGroupGap },
     textWrap: "balance",
@@ -101,6 +102,7 @@ const styles = stylex.create({
    */
   previews: {
     display: { default: "none", [media.desktop]: "block" },
+    gridColumn: 2,
     gridRow: 3,
     position: "relative",
     minHeight: 0,

@@ -67,7 +67,7 @@ const styles = stylex.create({
     // Both groups share these columns, so their descriptors start in one place on every screen.
     gridTemplateColumns: space.projectColumns,
     columnGap: { default: space.tableGap, [media.mobile]: space.mobileTableGap },
-    gridColumn: { default: null, [media.mobile]: "1 / -1" },
+    gridColumn: { default: 2, [media.mobile]: "1 / -1" },
     gridRow: { default: null, [media.desktop]: 2 },
     alignSelf: { default: null, [media.desktop]: "start" },
     containerType: "inline-size",
