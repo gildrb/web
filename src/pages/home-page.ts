@@ -68,7 +68,7 @@ export const HomePage = Html.component({
             .class(x(ui.outbound, ui.respond, ui.focusRing, homeStyles.employer))
             .attrs({ href: about.employer.href, rel: "noopener noreferrer" })
             .children(about.employer.label),
-          `. ${about.interests}`,
+          h.span.class(x(homeStyles.interests)).children(`. ${about.interests}`),
         ),
         Links(h, "Home", Email(h, { key: "email" })),
         // Works the table does not lead to: archive-only ones and those of unlisted cases.
@@ -95,6 +95,7 @@ const styles = stylex.create({
     textWrap: "balance",
   },
   employer: { color: "inherit" },
+  interests: { display: { default: "inline", [media.desktop]: "none" } },
   /**
    * The room below the table, to the page's bottom inset (the layout's last row): the pictures
    * hang from its top, on the fields from the text's left edge (`preview.ts` sizes them). The
